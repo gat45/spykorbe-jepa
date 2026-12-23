@@ -26,6 +26,18 @@ avec les apports du croisement `gat45/p4` / commits JEPA :
   (2 691 072 o), build `MUSE_WAKEWORD=1 tools/muse/board.sh build s3` — **non flashé** (validation utilisateur requise).
 - Voir `firmware-bin/SHA256SUMS`. Photos et captures d'origine : `photos/` (assets, evidence, firmware).
 
+## Photos
+Dossier [`photos/`](photos/) :
+- **Concept** : [`photos/assets/orbe-concept.webp`](photos/assets/orbe-concept.webp), [`photos/assets/orbe-iphone-capture.webp`](photos/assets/orbe-iphone-capture.webp), schémas `photos/assets/genesis-*.svg`
+- **Écran / preuves** : [`photos/evidence/orbe-face-details-1280.png`](photos/evidence/orbe-face-details-1280.png), [`orbe-face-details-390.png`](photos/evidence/orbe-face-details-390.png), [`orbe-recrutement-20261214.png`](photos/evidence/orbe-recrutement-20261214.png), [`pulse-visible.png`](photos/evidence/pulse-visible.png)
+- **Firmware** : [`photos/firmware/orbe-pulse.png`](photos/firmware/orbe-pulse.png)
+
+![Orbe concept](photos/assets/orbe-concept.webp)
+
+![Détails des faces](photos/evidence/orbe-face-details-1280.png)
+
+![Pulse visible](photos/evidence/pulse-visible.png)
+
 ## Rapports
 - `reports/RAPPORT-SESSION-2026-12-23.md`, `reports/PLAN-2026-12-23.md`,
   `reports/CROISEMENT-JEPA-2026-12-23.md`, `reports/audit-approfondi-2026-12-23.md`,
