@@ -386,8 +386,8 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
         char s[128]; int n = 0;
         for (int j = 0; j < WM_C && n < (int)sizeof(s) - 8; j++) n += snprintf(s + n, sizeof(s) - n, " %+.2f", wm.skill[j]);
         ESP_LOGI("spykorbe", "world skill%s surprise=%.2f", s, wm.surprise);
-        ESP_LOGI("spykorbe", "conscience: self=%+.3f cont=%.3f init=%u curio=%.3f meta=%.3f mirror=%+.3f",
-                 cs_skill(), cs_continuity(), cs.init_events, cs.curio_sel, cs_metacog(), cs.mirror_self - cs.mirror_other);
+        ESP_LOGI("spykorbe", "conscience: self=%+.3f cont=%.3f init=%u curio=%.3f meta=%.3f mirror=%+.3f ev=%u",
+                 cs_skill(), cs_continuity(), cs.init_events, cs.curio_sel, cs_metacog(), cs.mirror_self - cs.mirror_other, cs.dp.fast + cs.dp.slow);
     }
 }
 
@@ -395,6 +395,7 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
 bool orb_console(const char *line);
 bool orb_console(const char *line) {
     if (strncmp(line, "orb.", 4)) return false;
+    conscience_external();   /* conscience.h : une commande console est un evenement exterieur */
     if (bj_console(line)) return true;   /* bleu_jepa.h */
     if (conscience_console(line)) return true;   /* conscience.h */
     const char *v = strchr(line, '=');

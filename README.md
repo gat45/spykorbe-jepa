@@ -22,7 +22,7 @@ avec les apports du croisement `gat45/p4` / commits JEPA :
   (volume utilisateur inchangé), `spk.dsp`, `spk.stats`.
 
 ## Binaire
-- `firmware-bin/muse-gadget.bin` — SHA‑256 `fab485217d2f0a23be41fea13e0bb1a3e9db8aa451a1d9336d7d607c2b9c564e`
+- `firmware-bin/muse-gadget.bin` — SHA‑256 `e7dc27254710a9289628dc5dab79fe46d273529c2a9659b8835c1331d000b8e9`
   (2 691 072 o), build `MUSE_WAKEWORD=1 tools/muse/board.sh build s3` — **non flashé** (validation utilisateur requise).
 - Voir `firmware-bin/SHA256SUMS`. Photos et captures d'origine : `photos/` (assets, evidence, firmware).
 
