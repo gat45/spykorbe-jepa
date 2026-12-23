@@ -1,0 +1,43 @@
+# 1.75C COM7, 23/12/2026 ~22:45 — binaire 982f233d (app 2 887 680 o) + pack 11987f77 (1 982 464 o @0xC30000), les deux « Hash of data verified »
+
+## pack, llm, jepa juste après démarrage
+@pack transformer taille=340336 crc=ok ms=81
+@pack engram taille=411760 crc=ok ms=106
+@pack voix-ta taille=381936 crc=ok ms=84
+@pack voix-sg taille=833236 crc=ok ms=201
+@jepa on=1 n=1565 n_demarrage=1565 repris=0 sauvegardes=0 gain=+0.023 canaux_gagnes=3/26 err_tetes=0.1344 err_persist=0.2856 err_moyenne=0.4265 err_meilleure=0.1376 skill_vs_persistance=+0.529 err_latente=0.2445 surprise=0.470 conv=0,0,0,0 zvar=0.399,0.867,0.656,0.287,0.113,0.181,0.417,0.396
+@llm check jetons_ok=26/26 ecart_max_logits=4.29e-06 us_par_jeton=115662
+@grow idle_pm=136 n=125 base=100 want=125 croissances=2 level=0
+
+## llm.bench (poids copiés du pack en PSRAM, produit matrice-vecteur ligne par ligne)
+
+## voix locale (>dis=..., entendue par l'utilisateur)
+@voix je parle
+I (69714) picotts: Loading text analysis resource from 0x3c80a000
+I (69715) picotts: Loading signal generator resource from 0x3c878000
+I (69722) picotts: Task started
+I (70111) spykorbe: heap int: free=100611 (-14420) largest=55296 (-8192) free_blocks=5 used_blocks=388 min=80127; +voix +picotts
+I (73111) spykorbe: tasks 1s: picotts/p3=63.5% IDLE0/p0=45.9% swdraw/p3=26.6% orbr/p4=15.8% lvgl/p5=13.5% lcd_send/p6=9.1% swdraw/p3=8.3%
+I (76345) picotts: Exiting task
+I (76346) voix: phrase 1 : ok, 5832 ms de son, moteur pret en 73 ms, premier son 710 ms, trous=0
+I (77111) spykorbe: heap int: free=114935 (+14324) largest=63488 (+8192) free_blocks=7 used_blocks=377 min=80091; -picotts -voix
+I (79807) picotts: Loading text analysis resource from 0x3c80a000
+I (79809) picotts: Loading signal generator resource from 0x3c878000
+I (79812) picotts: Task started
+I (83085) picotts: Exiting task
+I (83086) voix: phrase 2 : ok, 2036 ms de son, moteur pret en 69 ms, premier son 1121 ms, trous=0
+@voix on=1 etat=1 muse=0 phrases=2 derniere=ok son_ms=2036 charge_ms=69 premier_son_ms=1121 calcul_ms=3201 trous=0 psram_libre_kb=1089 interne_libre_kb=98
+@spk stats frames=127872 writes=402 errors=0 gaps=1 drops=0 peak_dbfs=-1.0 rms_dbfs=-20.4
+"int_kb":112
+"int_kb":112
+"psram_kb":2218
+
+[exited with code 0]
+
+## réentraînement LLM (outils/experts/reentraine.py, 3 tirages, Q8) : NON adopté
+101 repliques, 118 paragraphes de documents
+tirage 0 (arret au pas 275, 59 s) bits/jeton [repliques, documents, recits] avant=[7.148, 9.344, 4.61] apres=[6.206, 6.378, 4.945]
+tirage 1 (arret au pas 275, 30 s) bits/jeton [repliques, documents, recits] avant=[7.3, 9.546, 4.61] apres=[6.151, 6.484, 4.955]
+tirage 2 (arret au pas 275, 31 s) bits/jeton [repliques, documents, recits] avant=[7.522, 9.153, 4.61] apres=[6.181, 6.262, 4.972]
+
+[exited with code 0]

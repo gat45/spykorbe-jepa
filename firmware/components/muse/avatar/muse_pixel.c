@@ -981,23 +981,21 @@ bool orb_weights_console(const char *line)
 {
     if (strncmp(line, "w.", 2)) return false;
     if (!strcmp(line, "w.dump")) { orb_weights_dump(); return true; }
-    static OrbWorld *snap_wm; static void *snap_fwm, *snap_bj;   /* copie PSRAM, réversibilité (JEPA inclus) */
+    static OrbWorld *snap_wm; static void *snap_fwm;   /* copie PSRAM, réversibilité */
     if (!strcmp(line, "w.snapshot")) {
         if (!snap_wm) snap_wm = heap_caps_malloc(sizeof wm, MALLOC_CAP_SPIRAM);
         if (!snap_fwm) snap_fwm = heap_caps_malloc(sizeof fwm, MALLOC_CAP_SPIRAM);
-        if (!snap_bj) snap_bj = heap_caps_malloc(sizeof bj, MALLOC_CAP_SPIRAM);
-        if (snap_wm && snap_fwm && snap_bj) { memcpy(snap_wm, &wm, sizeof wm); memcpy(snap_fwm, &fwm, sizeof fwm); memcpy(snap_bj, &bj, sizeof bj); }
-        printf("@w snapshot %s\n", snap_wm && snap_fwm && snap_bj ? "ok" : "mémoire");
+        if (snap_wm && snap_fwm) { memcpy(snap_wm, &wm, sizeof wm); memcpy(snap_fwm, &fwm, sizeof fwm); }
+        printf("@w snapshot %s\n", snap_wm && snap_fwm ? "ok" : "mémoire");
         return true;
     }
     if (!strcmp(line, "w.restore")) {
-        if (snap_wm && snap_fwm && snap_bj) { memcpy(&wm, snap_wm, sizeof wm); memcpy(&fwm, snap_fwm, sizeof fwm); memcpy(&bj, snap_bj, sizeof bj); }
-        printf("@w restore %s\n", snap_wm && snap_fwm && snap_bj ? "ok" : "aucun snapshot");
+        if (snap_wm && snap_fwm) { memcpy(&wm, snap_wm, sizeof wm); memcpy(&fwm, snap_fwm, sizeof fwm); }
+        printf("@w restore %s\n", snap_wm ? "ok" : "aucun snapshot");
         return true;
     }
     if (!strcmp(line, "w.reset_wm")) { memset(&wm, 0, sizeof wm); printf("@w modèle du monde remis à zéro\n"); return true; }
     if (!strcmp(line, "w.reset_fwm")) { memset(&fwm, 0, sizeof fwm); printf("@w modèle des faces remis à zéro\n"); return true; }
-    if (!strcmp(line, "w.reset_bj")) { bj_reset(); printf("@w JEPA du Bleu remis à zéro\n"); return true; }
     static const struct { const char *k; float *v, lo, hi; } P[] = {
         {"w.lr_wm=", &orb_lr_wm, 0, .5f}, {"w.lr_fwm=", &orb_lr_fwm, 0, .5f}, {"w.surp=", &orb_surp_ema, .01f, .5f}};
     for (size_t i = 0; i < sizeof P / sizeof *P; i++) {

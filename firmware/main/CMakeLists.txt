@@ -245,9 +245,12 @@ if(CONFIG_HOMEHUB_VOICE)
     endif()
 endif()
 
+# SpykOrbe 23/12 : modèle de langage français (P4) + Engram, console llm.*
+list(APPEND GADGET_SRCS "llm/bleu_llm.c" "llm/transformer_step.c" "llm/orbe_engram.c" "llm/orbe_bpe.c" "llm/orbe_text.c" "bleu_pack.c" "voix.c")
+list(APPEND GADGET_REQUIRES picotts esp_partition spi_flash)
 idf_component_register(
     SRCS ${GADGET_SRCS}
-    INCLUDE_DIRS "."
+    INCLUDE_DIRS "." "llm"
     PRIV_INCLUDE_DIRS "../avatar" "../../xplat/ble_commands/include"
     REQUIRES ${GADGET_REQUIRES}
 )
@@ -403,3 +406,6 @@ elseif(CONFIG_MUSE_PIXEL_AVATAR)
     idf_component_get_property(avatar_littlefs joltwallet__littlefs COMPONENT_LIB)
     target_link_libraries(${COMPONENT_LIB} PRIVATE ${avatar_littlefs})
 endif()
+
+# SpykOrbe 23/12
+target_compile_definitions(${COMPONENT_LIB} PRIVATE ORBE_ENGRAM=1)

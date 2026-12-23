@@ -1,0 +1,15 @@
+Voix locale du Bleu, timbre grave — 1.75C COM7, binaire b7de5552, 23/12/2026 vers 23 h 05
+Méthode : PicoTTS fr-FR dit plus vite (speed = 100 x E) et plus bas (balise pitch P), puis la sortie est étirée d'un
+facteur E : durée normale, hauteur et formants divisés par E. Hauteur = médiane des trames voisées (autocorrélation
+normalisée > 0,6, trames de 40 ms toutes les 100 ms, 60-400 Hz), calculée sur la carte sur le son réellement joué.
+
+Phrase : « Bonjour, je suis la petite orbe bleue, et je parle toute seule. »
+  registre       E     P    durée     hauteur   prévu (188 x P/100/E)   coupures
+  d'origine     1,00  100   4144 ms   188 Hz    —                       0
+  le Bleu       1,22   80   4172 ms   123 Hz    123 Hz                  0
+  Spykorbe      1,28   72   4177 ms   105 Hz    106 Hz                  0
+
+Mêmes mesures (même algorithme, PC) sur les échantillons Piper fournis (E:\temp\opencode\voix_fr, non publiés) :
+  gilles_low 110 Hz, mls_0 114 Hz, mls_1 188 Hz, siwis 193 Hz, tom 139 Hz, upmc_0 229 Hz, upmc_1 (Pierre) 137 Hz.
+Lecture : Spykorbe (105 Hz) est à la hauteur de Gilles (110 Hz) ; le Bleu (123 Hz) entre MLS-0 et Tom/Pierre.
+Limite : seule la hauteur est mesurée. Le timbre (formants, souffle) n'est pas comparé ; c'est toujours PicoTTS.

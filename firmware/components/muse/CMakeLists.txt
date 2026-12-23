@@ -89,6 +89,9 @@ if(CONFIG_MUSE_ENABLED)
     if(CONFIG_MUSE_LATEST_REPLY)
         list(APPEND srcs "muse_latest_reply.c")
     endif()
+    if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C)
+        list(APPEND srcs "muse_stats_tile.c")   # SpykOrbe 23/12 : page Mesures
+    endif()
     if(CONFIG_MUSE_UI_FREEINK)
         # E-paper: FreeInk draws the face, Settings and the keyboard.
         list(APPEND srcs "eink/muse_eink_ui.cpp" "eink/muse_eink_settings.cpp" "eink/muse_eink_fonts.cpp")
@@ -511,5 +514,5 @@ endif()
 
 # s3_175.py: the Orbe additions of s3_18.py on the round 175c (466 px, CO5300)
 if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C)
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE CONFIG_MUSE_BOARD_WAVESHARE_S3_18=1 ORB_ON_S3_175=1 ORB_NO_SD=1)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE CONFIG_MUSE_BOARD_WAVESHARE_S3_18=1 ORB_ON_S3_175=1 ORB_NO_SD=1 BLEU_STATS_TILE=1)
 endif()

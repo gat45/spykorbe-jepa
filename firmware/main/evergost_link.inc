@@ -189,15 +189,28 @@ static bool eg_link_select(const char *kind, const char *key, const char *turn,
 }
 
 extern "C" size_t notes_text(const char *name, char *out, size_t cap);
+extern "C" size_t notes_find(const char *q, char *out, size_t cap);
 extern "C" bool bleu_api_on(void);
+extern "C" void bleu_jepa_read(float *skill, float *surprise, int *ready);   /* bleu_jepa.h */
 extern "C" bool notes_append(const char *name, const char *txt);   /* refs.py */
 extern "C" void bleu_api_set(bool on);
+/* 23/12 : la base commune SNN/monde (bleu_jepa.h) colore la consigne que Muse suit. */
+static bool eg_add_jepa(cJSON *payload, cJSON *rr){
+    float sk=0,su=0; int ok=0; bleu_jepa_read(&sk,&su,&ok);
+    if(!ok) return true;
+    const char *elan = su>.5f ? "vif : le Bleu est remué, phrases courtes et réactives"
+                     : su>.2f ? "attentif : ton normal, une relance possible"
+                              : "posé : calme, réponse brève";
+    return cJSON_AddNumberToObject(rr,"jepa_surprise",su) && cJSON_AddNumberToObject(rr,"jepa_skill",sk)
+        && cJSON_AddStringToObject(payload,"elan",elan);
+}
 static void evergost_register(cJSON *commands){
     if(muse_bootguard_mode()==MUSE_BOOT_SAFE)return;
     {   /* notes.py */
         cJSON *opt=cJSON_CreateObject();
         if(opt){cJSON_AddItemToObject(opt,"nom",string_param("Nom d une note, vide = toutes."));
-            add_command(commands,"bleu.notes","Notes .md du propriétaire sur la carte (goûts, références, souvenirs). Lire avant une réponse personnelle.",nullptr,opt);}
+            cJSON_AddItemToObject(opt,"cherche",string_param("Un mot : renvoie seulement les lignes qui le contiennent (ex. une réplique dans references.md)."));
+            add_command(commands,"bleu.notes","Notes .md du propriétaire sur la carte (goûts, références, souvenirs). Lire avant une réponse personnelle. Avec cherche, trouve une référence enregistrée.",nullptr,opt);}
         cJSON *req=cJSON_CreateObject();
         if(req){cJSON_AddItemToObject(req,"etat",string_param("on ou off"));
             cJSON *ref=cJSON_CreateObject();   /* refs.py */
@@ -227,7 +240,9 @@ static bool evergost_invoke(const char *command,cJSON *params,
         if(payload&&!strcmp(command,"bleu.notes")){
             cJSON *n=cJSON_IsObject(params)?cJSON_GetObjectItem(params,"nom"):nullptr;
             static char *t=(char*)heap_caps_malloc(3072,MALLOC_CAP_SPIRAM);   /* PSRAM */
-            if(t)notes_text(cJSON_IsString(n)?n->valuestring:"",t,3072);
+            cJSON *q=cJSON_IsObject(params)?cJSON_GetObjectItem(params,"cherche"):nullptr;   /* 23/12 */
+            if(t){ if(cJSON_IsString(q)&&q->valuestring[0]) notes_find(q->valuestring,t,3072);
+                   else notes_text(cJSON_IsString(n)?n->valuestring:"",t,3072); }
             cJSON_AddBoolToObject(result,"ok",true);cJSON_AddStringToObject(payload,"text",t&&t[0]?t:"(aucune note)");
         }else if(payload){
             cJSON *e=cJSON_IsObject(params)?cJSON_GetObjectItem(params,"etat"):nullptr;
@@ -310,6 +325,7 @@ static bool evergost_invoke(const char *command,cJSON *params,
                !cJSON_AddNumberToObject(rr,"lat1",rep.lat[1])||
                !cJSON_AddNumberToObject(rr,"lat2",rep.lat[2])||
                !cJSON_AddNumberToObject(rr,"lat3",rep.lat[3])||
+               !eg_add_jepa(payload,rr)||
                (sayline&&!cJSON_AddStringToObject(payload,"delivery","verbatim"))){
                 cJSON_Delete(result);bad("memory","Not enough memory.");
             }

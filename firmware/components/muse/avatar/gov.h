@@ -19,7 +19,7 @@
 #include <stdlib.h>
 #include "esp_attr.h"
 #include "bleu_jepa.h"
-#include "conscience.h"
+#include "conscience.h"   /* DeepSeek 23/12, intégré avec corrections de mesure */
 #include <stddef.h>
 
 enum { WM_C = 11, WM_X = 16 + 2 * 11, WM_LAGS = 4 };   /* 0 us 1 int 2 blk 3 psram 4 rssi 5 rx 6 tx 7 lag 8 temp 9 batt 10 motion */
@@ -233,6 +233,9 @@ static unsigned gov_n = 100;
 static TaskStatus_t *ts_now;
 static struct { TaskHandle_t h; configRUN_TIME_COUNTER_TYPE rt; char name[16]; } *ts_prev;
 static int ts_np;
+static volatile unsigned gov_idle_pm = 0, gov_grow_n;   /* 23/12 : CPU libre ; croissances faites */
+static volatile int gov_load_pm[2] = {-1, -1}, gov_load_orbe_pm[2] = {-1, -1}, gov_awake;   /* charge par coeur ; l'Orbe calcule */
+static short gov_hist[BLEU_HIST]; static volatile unsigned gov_hist_n;   /* gain du JEPA, un point / 10 s */
 static volatile unsigned tstat_lag;   /* worst lag seen this second, ms (0 = no spike) */
 static void tstat_window(int64_t dt_us, unsigned lag) {
     configRUN_TIME_COUNTER_TYPE tot;
@@ -244,6 +247,23 @@ static void tstat_window(int64_t dt_us, unsigned lag) {
         if (before > ts_now[i].ulRunTimeCounter) before = 0;   /* a handle reused by a new task (measured 422% for noise_ctrl) */
         pct[i] = dt_us > 0 ? (unsigned)((ts_now[i].ulRunTimeCounter - before) * 1000 / (uint64_t)dt_us) : 0;   /* per mille */
         idx[i] = i;
+    }
+    {   /* 23/12 : CPU libre moyen des deux coeurs (pour mille), lu par la croissance du SNN */
+        unsigned idl = 0, k = 0;
+        for (int i = 0; i < n; i++) if (!strncmp(ts_now[i].pcTaskName, "IDLE", 4)) { idl += pct[i]; k++; }
+        if (k) gov_idle_pm = idl / k;
+        for (int i = 0; i < n; i++) {   /* par coeur, pour la page Mesures */
+            const char *nm = ts_now[i].pcTaskName;
+            if (strncmp(nm, "IDLE", 4) || (nm[4] != '0' && nm[4] != '1') || dt_us <= 0) continue;
+            int c = nm[4] - '0', load = pct[i] >= 1000 ? 0 : 1000 - (int)pct[i];
+            gov_load_pm[c] = load;
+            if (gov_awake) gov_load_orbe_pm[c] = gov_load_orbe_pm[c] < 0 ? load : gov_load_orbe_pm[c] + (load - gov_load_orbe_pm[c]) / 8;
+        }
+        static unsigned sec;
+        if (++sec % 10 == 0 && bj.hist > 100) {
+            float g = bj_gain(NULL, NULL, NULL, NULL, NULL); g = g < -1 ? -1 : g > 1 ? 1 : g;
+            gov_hist[gov_hist_n++ % BLEU_HIST] = (short)(g * 1000);
+        }
     }
     /* 19/12: fragmentation tracer. Internal heap each second; when its largest free block moves by
        1 KB or more, or tasks come and go, one line names them (a task's stack and TCB are internal). */
@@ -309,6 +329,7 @@ static void tstat_start(void) {
 }
 static void orb_govern(const float pose[4], const float rates[11], unsigned n, unsigned us, unsigned lag_ms, uint32_t rx, uint32_t tx, int idle) {
     tstat_start();
+    gov_awake = !idle;
     if (!idle && lag_ms > gov_lag_ms && lag_ms > tstat_lag) tstat_lag = lag_ms;   /* 19/12: stopwatch */
     if (!idle) { memcpy(gov_rates, rates, sizeof gov_rates); gov_n = n; }
     if (orb_n_now > orb_n_base && orb_n_want == orb_n_now) {   /* 19/12: back to the base after a boost */
@@ -335,7 +356,7 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
     if(predict) wm_step(&wm,pose,rates,c);
     else wm.ready=0; /* ne pas apprendre un saut fictif à la reprise */
     bj_step(rates,c);   /* bleu_jepa.h : base commune, mesure seule */
-    conscience_step(pose, rates, c);   /* conscience.h : signatures d'emergence, mesure seule */
+    if (!idle) conscience_step(pose, rates, c);   /* conscience.h : signatures d'émergence, mesure seule */
     float next_ram_kb=predict ? wm.next[1]*320 : hwj.int_kb;
     float next_blk_kb=predict ? wm.next[2]*320 : hwj.blk_kb;
     float next_lag=predict ? wm.next[7]*200 : lag_ms;
@@ -353,6 +374,20 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
        until the call is over instead of switching back and forth. */
     int mode = (int)(pose[3] * MUSE_MODE_COUNT + .5f) - 1;
     int busy = !idle && (mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING);
+    /* 23/12 : croissance quand le processeur est libre. Si les deux coeurs restent libres à plus de 40 %
+       pendant 10 s, sans appel vocal ni contrainte, le SNN recrute (+25 %, au plus 4x la base, via orb_boost).
+       Tant que le CPU reste libre au-dessus de 30 %, la croissance est gardée ; sinon le retour à la base
+       existant (après 30 s) la défait. */
+    {
+        static unsigned free_s; static int64_t last_us;
+        int64_t t = esp_timer_get_time();
+        if (t - last_us >= 1000000) { last_us = t;
+            int ok = !idle && !busy && !tight && gov_level == 0 && !gov_force;
+            free_s = ok && gov_idle_pm > 400 ? free_s + 1 : 0;
+            if (free_s >= 10) { if (orb_boost()) gov_grow_n++; free_s = 0; }
+            else if (ok && gov_idle_pm > 300 && orb_n_now > orb_n_base) orb_boost_us = t;   /* garde */
+        }
+    }
     unsigned want = gov_level;
     if (gov_force) want = gov_force == 2 ? 0 : gov_force == 1 ? 1 : gov_force;   /* 1 lean, 2 normal, 3/4 = 50/25 cells */
     else if (tight) { calm = 0; if (gov_level < 3 && (gov_level == 0 || (hold += step) >= 20)) { want = gov_level + 1; hold = 0; } }
@@ -386,18 +421,39 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
         char s[128]; int n = 0;
         for (int j = 0; j < WM_C && n < (int)sizeof(s) - 8; j++) n += snprintf(s + n, sizeof(s) - n, " %+.2f", wm.skill[j]);
         ESP_LOGI("spykorbe", "world skill%s surprise=%.2f", s, wm.surprise);
-        ESP_LOGI("spykorbe", "conscience: self=%+.3f cont=%.3f init=%u curio=%.3f meta=%.3f mirror=%+.3f ev=%u",
-                 cs_skill(), cs_continuity(), cs.init_events, cs.curio_sel, cs_metacog(), cs.mirror_self - cs.mirror_other, cs.dp.fast + cs.dp.slow);
     }
+}
+
+/* Page Mesures (muse_stats_tile.c) : lu une fois par seconde par la tâche LVGL. */
+void bleu_stats_get(bleu_stats_t *s) {
+    memset(s, 0, sizeof *s);
+    for (int c = 0; c < 2; c++) {
+        s->cpu[c] = gov_load_pm[c] < 0 ? -1 : (gov_load_pm[c] + 5) / 10;
+        s->cpu_orbe[c] = gov_load_orbe_pm[c] < 0 ? -1 : (gov_load_orbe_pm[c] + 5) / 10;
+    }
+    s->int_kb = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024;
+    s->int_total_kb = heap_caps_get_total_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024;
+    s->psram_kb = heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024;
+    s->psram_total_kb = 8192;   /* la puce : le code et les tampons statiques y sont aussi */
+    s->temp_c = hwj.tsens && hwj.temp_ok ? hwj.temp_c : -1;
+    s->batt_mv = hwj.batt_ok ? hwj.batt_mv : 0;
+    s->rssi = hwj.wifi && hwj.rssi_ok ? hwj.rssi : 0;
+    s->neurones = orb_n_now; s->base = orb_n_base; s->croissances = gov_grow_n;
+    s->gain_pm = (int)(bj_gain(NULL, NULL, NULL, NULL, NULL) * 1000);
+    s->surprise = bj.surprise; s->pas = bj.a.n; s->jepa = atomic_load(&bj_on);
+    unsigned n = gov_hist_n, k = n < BLEU_HIST ? n : BLEU_HIST;
+    for (unsigned i = 0; i < k; i++) s->hist[i] = gov_hist[(n - k + i) % BLEU_HIST];
+    s->n_hist = (int)k;
 }
 
 /* '>orb...' lines from Muse's USB console. Returns true when the line was ours. */
 bool orb_console(const char *line);
 bool orb_console(const char *line) {
     if (strncmp(line, "orb.", 4)) return false;
-    conscience_external();   /* conscience.h : une commande console est un evenement exterieur */
+    conscience_external();   /* une commande de console n'est pas une initiative */
     if (bj_console(line)) return true;   /* bleu_jepa.h */
     if (conscience_console(line)) return true;   /* conscience.h */
+    if (!strcmp(line, "orb.grow")) { printf("@grow idle_pm=%u n=%u base=%u want=%u croissances=%u level=%u\n", gov_idle_pm, orb_n_now, orb_n_base, orb_n_want, gov_grow_n, gov_level); return true; }
     const char *v = strchr(line, '=');
     if (!strcmp(line, "orb.status")) {
         printf("@orb {\"enabled\":%d,\"governor\":\"%s\",\"level\":%u,\"cells\":%u,\"force\":%d,\"neurons\":%u,\"switches\":%u,"

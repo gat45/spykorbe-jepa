@@ -29,8 +29,8 @@ int main(void)
     CHECK(eg_perso_observe(EG_PERSO_AUTO, "salut") == EG_PERSO_AUTO);
     CHECK(eg_perso_observe(EG_PERSO_BLEU, "salut") == EG_PERSO_BLEU);
     CHECK(eg_perso_observe(EG_PERSO_BLEU, "Spykorbe au rapport") == EG_PERSO_SPYKORBE);
-    CHECK(eg_perso_count(EG_PERSO_BLEU) == 22);
-    CHECK(eg_perso_count(EG_PERSO_SPYKORBE) == 30);
+    CHECK(eg_perso_count(EG_PERSO_BLEU) == 16);
+    CHECK(eg_perso_count(EG_PERSO_SPYKORBE) == 12);
 
     /* 2. Non-régression des corpus Ever-Gost existants */
     eg_state_t s;
@@ -79,9 +79,9 @@ int main(void)
     CHECK(!strcmp(a.category, "beauf"));
     CHECK(eg_consult(&n, "personnalite", NULL, &a));
     CHECK(!strcmp(a.id, "B002"));
-    for (int i = 0; i < 19; i++) { CHECK(eg_consult(&n, "personnalite", NULL, &a)); CHECK(a.id[0] == 'B' && a.text && *a.text); }
+    for (int i = 0; i < 14; i++) { CHECK(eg_consult(&n, "personnalite", NULL, &a)); CHECK(a.id[0] == 'B' && a.text && *a.text); }
     CHECK(eg_consult(&n, "personnalite", NULL, &a));
-    CHECK(!strcmp(a.id, "B022")); /* 22 lignes */
+    CHECK(!strcmp(a.id, "B001")); /* 16 lignes, retour au début */
     CHECK(eg_consult(&n, "personnalite", "B005", &a) && !strcmp(a.id, "B005"));
     CHECK(eg_consult(&n, "personnalite", "S001", &a) == false);
 

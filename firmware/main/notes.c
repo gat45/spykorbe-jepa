@@ -21,7 +21,7 @@
 
 #define N_BASE (1024 * 1024)
 #define N_DATA (N_BASE + 4096)
-#define N_END (4 * 1024 * 1024)
+#define N_END (2 * 1024 * 1024 - 8192)   /* 23/12 : puis 2 secteurs pour l'état du JEPA (journal.c), puis les modèles (bleu_pack.c) */
 #define N_MAX 32
 #define N_READ 3072
 typedef struct { char magic[4]; char name[24]; uint32_t off, len; } note_t;   /* 36 octets ; magic "NOTE", effacé = 0xFF */
@@ -36,7 +36,7 @@ static uint32_t s_free = N_DATA;
 static char s_cur[24];
 static uint32_t s_cur_off, s_cur_len;
 static bool s_writing;
-static volatile bool s_api = false;   /* opt-in : >api.on ou outil bleu.api (23/12 : API locale coupee par defaut) */
+static volatile bool s_api = false;   /* opt-in : >api.on ou outil bleu.api */
 
 /* ---- réglages en direct ---- */
 float bleu_t_world = 1.5f, bleu_t_faces = .25f;
@@ -316,9 +316,14 @@ size_t notes_text(const char *name, char *out, size_t cap) { LOCK(); size_t n = 
 size_t notes_find(const char *q, char *out, size_t cap) { LOCK(); size_t n = notes_find_u(q, out, cap); UNLOCK(); return n; }
 bool notes_append(const char *name, const char *txt) { LOCK(); bool ok = notes_append_u(name, txt); UNLOCK(); return ok; }
 bool orb_weights_console(const char *line);
+bool bleu_llm_console(const char *line);
+bool bleu_pack_console(const char *line);
+bool bleu_voix_console(const char *line);
 bool notes_console(const char *line)
 {
-    if (!strncmp(line, "w.", 2)) return orb_weights_console(line);   /* weights.py (manquait : w.* inconnu) */
+    if (!strncmp(line, "w.", 2)) return orb_weights_console(line);
+    if (bleu_pack_console(line) || bleu_voix_console(line)) return true;
+    if (!strncmp(line, "llm.", 4)) return bleu_llm_console(line);   /* llm/bleu_llm.c */   /* weights.py (manquait : w.* inconnu) */
     if (!strncmp(line, "md.find=", 8)) {
         char *t = heap_caps_malloc(N_READ, MALLOC_CAP_SPIRAM);
         if (t) { notes_find(line + 8, t, N_READ); printf("@md find begin\n%s@md find end\n", t); free(t); }

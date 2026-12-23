@@ -1557,8 +1557,12 @@ static void too_short(const char *hint)
 }
 
 /* Why a press can't go to Muse; voice notes only go there. */
+/* SpykOrbe 23/12 : Muse injoignable, le Bleu répond avec sa voix locale (main/bleu.c, main/voix.c). */
+__attribute__((weak)) bool bleu_hors_ligne(void) { return false; }
+__attribute__((weak)) bool bleu_muse_coupee(void) { return false; }
 static const char *not_ready_reason(void)
 {
+    if (bleu_muse_coupee()) return "Muse coupée";
     muse_chat_status_t st;
     muse_chat_status(&st);
     switch (st.state) {
@@ -2176,6 +2180,11 @@ static bool finish_note(void)
  */
 static bool can_record(void)
 {
+    if (bleu_muse_coupee()) {   /* SpykOrbe : Muse coupée, rien n'est enregistré ni gardé pour plus tard */
+        go_idle("Muse coupée");
+        (void)bleu_hors_ligne();
+        return false;
+    }
     if (!muse_wifi_connected()) {
         muse_wifi_apply();   /* retry now, not after the backoff */
     }
@@ -2204,7 +2213,7 @@ static bool can_record(void)
     }
 #endif
     if (!ready && !s_rec) {
-        go_idle(not_ready_reason());
+        { go_idle(not_ready_reason()); (void)bleu_hors_ligne(); }
         return false;
     }
     return true;
@@ -3332,7 +3341,7 @@ static void voice_task(void *arg)
                     if (waited && (late || press)) {
                         /* waited its while, or a talk press came meanwhile (it goes next): dropped (Muse back only
                          * now, after a busy spell, too: why not, then) */
-                        go_idle(muse_voice_call_ready() ? "" : not_ready_reason());
+                        { bool r_ = muse_voice_call_ready(); go_idle(r_ ? "" : not_ready_reason()); if (!r_) (void)bleu_hors_ligne(); }
                     } else if (muse_voice_call_ready()) {
                         claim_audio(true);   /* the speaker is the call's: a client's playback stops (the loop releases it) */
                         run_call(false, 0);
@@ -3350,7 +3359,7 @@ static void voice_task(void *arg)
                         continue;
                     } else {
                         if (!wifi) muse_wifi_apply();
-                        go_idle(not_ready_reason());
+                        { go_idle(not_ready_reason()); (void)bleu_hors_ligne(); }
                     }
                     pre_reset();
                 } else if (s_call_wifi_asked) {
@@ -3524,7 +3533,7 @@ static void voice_task(void *arg)
             } else {
                 muse_input_clear_call_pending(s_press_mark);
                 if (!muse_wifi_connected()) muse_wifi_apply();
-                go_idle(not_ready_reason());
+                { go_idle(not_ready_reason()); (void)bleu_hors_ligne(); }
             }
             pre_reset();
             continue;

@@ -1,9 +1,17 @@
-/* bleu_jepa.h 23/12 — étape 1 du plan : base commune SNN / modèle du monde (« JEPA du Bleu »).
- * x = 11 taux des faces du SNN + 11 canaux matériels (normalisés en ligne).
- * Encodeur partagé E (8 x 22, GHA de Sanger), cible E_ema (tau 0,99, sans gradient),
- * prédicteur latent P : z(t) -> z_cible(t+1) (NLMS), têtes H : z(t) -> x(t+1) (NLMS).
- * Mesure seulement (ne pilote rien) : skill des têtes contre la persistance, surprise latente,
- * variance par dimension (effondrement). ~2,6 Kio PSRAM, ~1 500 MAC par pas. >orb.jepa, >orb.jepa=on|off */
+/* bleu_jepa.h 23/12 — base commune SNN / modèle du monde (« JEPA du Bleu »).
+ * x = 11 taux des faces du SNN + 11 canaux matériels + 4 traces de conversation Muse
+ *     (entendu, réponse, fin de tour, erreur ; via bleu_chat_tap), normalisés en ligne.
+ * Encodeur partagé E (8 x 26, GHA de Sanger), cible E_ema (tau 0,99, sans gradient),
+ * prédicteur latent P : z(t) -> z_cible(t+1) (NLMS), têtes H : [z(t), 1, x_j(t), x_j(t-1)] -> x_j(t+1) (NLMS).
+ *
+ * Mesure (corrigée le 23/12 au soir) : chaque erreur est prise AVANT l'apprentissage du pas. Deux références
+ * naïves par canal : garder la dernière valeur (persistance) et prédire la moyenne (0 une fois normalisé).
+ *   gain = 1 - somme(err_tete) / somme(min(err_persistance, err_moyenne))
+ * L'ancien « skill contre la persistance » vaut déjà ~+0,5 sur du bruit pur sans rien apprendre : il reste
+ * affiché, mais seul « gain » (> 0) dit que la base prédit mieux que les deux références.
+ *
+ * Mémoire : l'état appris (poids, moyennes) est recopié en flash toutes les 30 min par la tâche du journal
+ * (deux secteurs en alternance, numéro + CRC) et relu au démarrage. >orb.jepa, =on, =off, =save */
 #pragma once
 #include <math.h>
 #include <stdio.h>
@@ -11,85 +19,136 @@
 #include "esp_attr.h"
 #include <string.h>
 #include <stdatomic.h>
-#define BJ_X 22
+#include "bleu_stats.h"
+#define BJ_X 26   /* 11 faces + 11 matériel + 4 conversation Muse */
 #define BJ_Z 8
+#define BJ_U (BJ_Z + 3)   /* latent, biais, x_j(t), x_j(t-1) */
+typedef struct {   /* ce qui survit aux redémarrages */
+    float mu[BJ_X], var[BJ_X];
+    float E[BJ_Z][BJ_X], Et[BJ_Z][BJ_X], P[BJ_Z][BJ_Z+1], H[BJ_X][BJ_U];
+    unsigned n;   /* pas de toute la vie */
+} BleuJepaAcquis;
+_Static_assert(sizeof(BleuJepaAcquis) <= BLEU_JEPA_MAX, "etat JEPA trop grand pour un secteur");
 typedef struct {
-    float mu[BJ_X], var[BJ_X], xp[BJ_X], zp[BJ_Z];
-    float E[BJ_Z][BJ_X], Et[BJ_Z][BJ_X], P[BJ_Z][BJ_Z+1], H[BJ_X][BJ_Z+1];
-    float zvar[BJ_Z], e_head, e_hold, e_lat, surprise;
-    unsigned n;
+    BleuJepaAcquis a;
+    float xp[BJ_X], xpp[BJ_X], zp[BJ_Z];
+    float eh[BJ_X], ep[BJ_X], em[BJ_X];   /* erreurs quadratiques lissées par canal : tête, persistance, moyenne */
+    float zvar[BJ_Z], e_lat, surprise;
+    unsigned hist;   /* pas consécutifs depuis le démarrage ou la reprise */
+    unsigned n_boot;
 } BleuJepa;
 static EXT_RAM_BSS_ATTR BleuJepa bj;
+/* Échange avec la tâche du journal : 0 libre, 1 copie demandée, 2 copie prête, 3 état relu à appliquer. */
+static EXT_RAM_BSS_ATTR BleuJepaAcquis bj_buf;
+static atomic_int bj_xchg;
+static volatile unsigned bj_saves, bj_restored;
+/* Conversation Muse : appelé par muse_chat_turn_event (muse_chat_session.cpp) à chaque événement lu. */
+static atomic_uint bj_ev[4];          /* 0 entendu, 1 réponse, 2 fin, 3 erreur */
+static unsigned bj_ev_seen[4];
+static float bj_tr[4];
+void bleu_chat_tap(int type) {
+    int k = type == 1 ? 0 : type == 2 ? 1 : type == 3 ? 2 : type == 4 ? 3 : -1;   /* HEARD, REPLY, DONE, ERROR */
+    if (k >= 0) atomic_fetch_add(&bj_ev[k], 1);
+    extern void conscience_external(void);
+    conscience_external();   /* conscience.h : la conversation est un événement extérieur */
+}
 static atomic_int bj_on = 1;
 static inline void bj_enc(float W[BJ_Z][BJ_X], const float *x, float *z) {
     for (int i = 0; i < BJ_Z; i++) { float s = 0; for (int j = 0; j < BJ_X; j++) s += W[i][j] * x[j]; z[i] = s; }
 }
-static void bj_reset(void) { memset(&bj, 0, sizeof bj); }
-static inline float bj_w0(int i, int j) { return ((i * 7 + j * 3) % 5 - 2) * .1f; }
-static inline float bj_clipw(float v) { return !isfinite(v) ? 0 : v > 16 ? 16 : v < -16 ? -16 : v; }
-static int bj_finite(void) {
-    if (!isfinite(bj.e_head) || !isfinite(bj.e_hold) || !isfinite(bj.e_lat) || !isfinite(bj.surprise)) return 0;
-    for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++)
-        if (!isfinite(bj.E[i][j]) || !isfinite(bj.Et[i][j])) return 0;
-    for (int i = 0; i < BJ_Z; i++) for (int k = 0; k <= BJ_Z; k++) if (!isfinite(bj.P[i][k])) return 0;
-    for (int j = 0; j < BJ_X; j++) for (int k = 0; k <= BJ_Z; k++) if (!isfinite(bj.H[j][k])) return 0;
-    return 1;
+static bool bj_sane(const BleuJepaAcquis *a) {
+    const float *f = (const float *)a;
+    for (size_t i = 0; i < offsetof(BleuJepaAcquis, n) / sizeof(float); i++) if (!isfinite(f[i]) || fabsf(f[i]) > 1e4f) return false;
+    for (int j = 0; j < BJ_X; j++) if (a->var[j] < 0) return false;
+    return a->n > 0;
 }
 static void bj_step(const float rates[11], const float hw[11]) {
-    if (!atomic_load(&bj_on)) return;   /* pause : etat gele (pas de reinit de E a la reprise) */
+    BleuJepaAcquis *a = &bj.a;
+    int xc = atomic_load(&bj_xchg);
+    if (xc == 3) {   /* état du dernier démarrage : repris s'il est sain, sinon on repart de zéro */
+        if (bj_sane(&bj_buf)) { memcpy(a, &bj_buf, sizeof *a); bj_restored = a->n; bj.hist = 0; }
+        atomic_store(&bj_xchg, 0);
+    } else if (xc == 1) { memcpy(&bj_buf, a, sizeof bj_buf); atomic_store(&bj_xchg, 2); }
+    if (!atomic_load(&bj_on)) { bj.hist = 0; return; }   /* les poids restent ; pas de saut fictif à la reprise */
     float x[BJ_X];
-    for (int j = 0; j < BJ_X; j++) {
-        float v = j < 11 ? rates[j] : hw[j - 11];
-        if (!isfinite(v)) v = bj.n ? bj.mu[j] : 0;
-        if (!bj.n) { bj.mu[j] = v; bj.var[j] = 1e-2f; }
-        bj.mu[j] += .01f * (v - bj.mu[j]);
-        float d = v - bj.mu[j]; bj.var[j] += .01f * (d * d - bj.var[j]);
-        x[j] = d / sqrtf(bj.var[j] + 1e-4f);
-        x[j] = x[j] > 4 ? 4 : x[j] < -4 ? -4 : x[j];
+    for (int k = 0; k < 4; k++) {   /* trace décroissante (~1 s) de chaque type d'événement */
+        unsigned n = atomic_load(&bj_ev[k]); bj_tr[k] = .9f * bj_tr[k] + (n != bj_ev_seen[k]); bj_ev_seen[k] = n;
     }
-    if (!bj.n) {   /* départ : E = projection fixe déterministe, cible = copie */
-        for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) bj.E[i][j] = bj_w0(i, j);
-        memcpy(bj.Et, bj.E, sizeof bj.E);
+    for (int j = 0; j < BJ_X; j++) {
+        float v = j < 11 ? rates[j] : j < 22 ? hw[j - 11] : bj_tr[j - 22];
+        if (!isfinite(v)) v = a->n ? a->mu[j] : 0;
+        if (!a->n) { a->mu[j] = v; a->var[j] = 1e-2f; }
+        /* normaliser avec la moyenne d'AVANT ce pas : la référence « moyenne » ne voit pas la valeur à prédire */
+        float d = v - a->mu[j];
+        x[j] = d / sqrtf(a->var[j] + 1e-4f);
+        x[j] = x[j] > 4 ? 4 : x[j] < -4 ? -4 : x[j];
+        a->mu[j] += .01f * d; a->var[j] += .01f * (d * d - a->var[j]);
+    }
+    if (!a->n) {   /* départ : E = projection fixe déterministe, cible = copie */
+        for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) a->E[i][j] = ((i * 7 + j * 3) % 5 - 2) * .1f;
+        memcpy(a->Et, a->E, sizeof a->E);
     }
     float z[BJ_Z], zt[BJ_Z];
-    bj_enc(bj.E, x, z); bj_enc(bj.Et, x, zt);
-    if (bj.n) {
-        /* 1) prédicteur latent : zp -> zt(t) ; 2) têtes : zp -> x(t) ; erreurs comparées à la persistance */
-        float u[BJ_Z + 1], nu = 1; memcpy(u, bj.zp, sizeof bj.zp); u[BJ_Z] = 1;
-        for (int k = 0; k < BJ_Z; k++) nu += u[k] * u[k];
-        float el = 0;
-        for (int i = 0; i < BJ_Z; i++) { float p = 0; for (int k = 0; k <= BJ_Z; k++) p += bj.P[i][k] * u[k];
-            float e = zt[i] - p; el += e * e; for (int k = 0; k <= BJ_Z; k++) bj.P[i][k] = bj_clipw(bj.P[i][k] + .05f * e * u[k] / nu); }
-        float eh = 0, ep = 0;
-        for (int j = 0; j < BJ_X; j++) { float p = 0; for (int k = 0; k <= BJ_Z; k++) p += bj.H[j][k] * u[k];
-            float e = x[j] - p, eo = x[j] - bj.xp[j]; eh += e * e; ep += eo * eo;
-            for (int k = 0; k <= BJ_Z; k++) bj.H[j][k] = bj_clipw(bj.H[j][k] + .05f * e * u[k] / nu); }
-        bj.e_lat += .02f * (el / BJ_Z - bj.e_lat);
-        bj.e_head += .02f * (eh / BJ_X - bj.e_head); bj.e_hold += .02f * (ep / BJ_X - bj.e_hold);
+    bj_enc(a->E, x, z); bj_enc(a->Et, x, zt);
+    if (bj.hist >= 2) {
+        float u[BJ_U], nz = 1; memcpy(u, bj.zp, sizeof bj.zp); u[BJ_Z] = 1;
+        for (int k = 0; k < BJ_Z; k++) nz += u[k] * u[k];
+        float el = 0, r = bj.hist < 52 ? 1.f / (bj.hist - 1) : .02f;   /* moyenne simple au début, lissée ensuite */
+        for (int i = 0; i < BJ_Z; i++) { float p = 0; for (int k = 0; k <= BJ_Z; k++) p += a->P[i][k] * u[k];
+            float e = zt[i] - p; el += e * e; for (int k = 0; k <= BJ_Z; k++) a->P[i][k] += .05f * e * u[k] / nz; }
+        for (int j = 0; j < BJ_X; j++) {
+            u[BJ_Z + 1] = bj.xp[j]; u[BJ_Z + 2] = bj.xpp[j];
+            float nu = nz + u[BJ_Z + 1] * u[BJ_Z + 1] + u[BJ_Z + 2] * u[BJ_Z + 2], p = 0;
+            for (int k = 0; k < BJ_U; k++) p += a->H[j][k] * u[k];
+            float e = x[j] - p, eo = x[j] - bj.xp[j];
+            bj.eh[j] += r * (e * e - bj.eh[j]); bj.ep[j] += r * (eo * eo - bj.ep[j]); bj.em[j] += r * (x[j] * x[j] - bj.em[j]);
+            for (int k = 0; k < BJ_U; k++) a->H[j][k] += .05f * e * u[k] / nu;
+        }
+        bj.e_lat += r * (el / BJ_Z - bj.e_lat);
         bj.surprise = sqrtf(el / BJ_Z);
     }
     /* encodeur : GHA de Sanger (composantes principales en ligne, normes bornées) puis cible EMA */
     for (int i = 0; i < BJ_Z; i++) {
-        for (int j = 0; j < BJ_X; j++) { float r = x[j]; for (int k = 0; k <= i; k++) r -= z[k] * bj.E[k][j];
-            bj.E[i][j] += 1e-3f * z[i] * r; }
-        /* anti-divergence : norme de chaque axe bornee (GHA), axe reinitialise sinon */
-        float n2 = 0; for (int j = 0; j < BJ_X; j++) n2 += bj.E[i][j] * bj.E[i][j];
-        if (!isfinite(n2) || n2 > 64.f) { for (int j = 0; j < BJ_X; j++) bj.E[i][j] = bj_w0(i, j); }
+        for (int j = 0; j < BJ_X; j++) { float r = x[j]; for (int k = 0; k <= i; k++) r -= z[k] * a->E[k][j];
+            a->E[i][j] += 1e-3f * z[i] * r; }
         bj.zvar[i] += .01f * (z[i] * z[i] - bj.zvar[i]);
     }
-    for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) bj.Et[i][j] += .01f * (bj.E[i][j] - bj.Et[i][j]);
-    if (!bj_finite() || !isfinite(bj.zvar[0])) { bj_reset(); return; }
-    memcpy(bj.zp, z, sizeof z); memcpy(bj.xp, x, sizeof x); bj.n++;
+    for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) a->Et[i][j] += .01f * (a->E[i][j] - a->Et[i][j]);
+    memcpy(bj.xpp, bj.xp, sizeof bj.xp); memcpy(bj.zp, z, sizeof z); memcpy(bj.xp, x, sizeof x);
+    a->n++; bj.hist++; bj.n_boot++;
+}
+/* somme des erreurs ; *best = la meilleure référence naïve, canal par canal */
+static float bj_gain(float *head, float *hold, float *mean, float *best, int *wins) {
+    float h = 0, p = 0, m = 0, b = 0; int w = 0;
+    for (int j = 0; j < BJ_X; j++) {
+        float q = bj.ep[j] < bj.em[j] ? bj.ep[j] : bj.em[j];
+        h += bj.eh[j]; p += bj.ep[j]; m += bj.em[j]; b += q; w += bj.eh[j] < .95f * q;
+    }
+    if (head) { *head = h / BJ_X; *hold = p / BJ_X; *mean = m / BJ_X; *best = b / BJ_X; *wins = w; }
+    return b > 1e-6f ? 1 - h / b : 0;
 }
 static bool bj_console(const char *line) {
     if (!strcmp(line, "orb.jepa=on")) { atomic_store(&bj_on, 1); printf("@jepa on\n"); return true; }
     if (!strcmp(line, "orb.jepa=off")) { atomic_store(&bj_on, 0); printf("@jepa off\n"); return true; }
-    if (!strcmp(line, "orb.jepa.reset")) { bj_reset(); printf("@jepa reset\n"); return true; }
+    if (!strcmp(line, "orb.jepa=save")) { int z = 0; bool ok = atomic_compare_exchange_strong(&bj_xchg, &z, 1); printf("@jepa save %s\n", ok ? "demandee" : "occupe"); return true; }
     if (strcmp(line, "orb.jepa")) return false;
-    float skill = (bj.e_hold > 1e-9f && isfinite(bj.e_head) && isfinite(bj.e_hold)) ? 1 - bj.e_head / bj.e_hold : 0;
-    printf("@jepa on=%d n=%u skill_vs_persistance=%+.3f err_tetes=%.4f err_persist=%.4f err_latente=%.4f surprise=%.3f zvar=",
-           atomic_load(&bj_on), bj.n, skill, bj.e_head, bj.e_hold, bj.e_lat, bj.surprise);
+    float h, p, m, b; int w; float g = bj_gain(&h, &p, &m, &b, &w);
+    printf("@jepa on=%d n=%u n_demarrage=%u repris=%u sauvegardes=%u gain=%+.3f canaux_gagnes=%d/%d err_tetes=%.4f err_persist=%.4f err_moyenne=%.4f err_meilleure=%.4f skill_vs_persistance=%+.3f err_latente=%.4f surprise=%.3f conv=%u,%u,%u,%u zvar=",
+           atomic_load(&bj_on), bj.a.n, bj.n_boot, bj_restored, bj_saves, g, w, BJ_X, h, p, m, b, p > 1e-9f ? 1 - h / p : 0, bj.e_lat, bj.surprise,
+           atomic_load(&bj_ev[0]), atomic_load(&bj_ev[1]), atomic_load(&bj_ev[2]), atomic_load(&bj_ev[3]));
     for (int i = 0; i < BJ_Z; i++) printf("%s%.3f", i ? "," : "", bj.zvar[i]);
     printf("\n");
     return true;
 }
+/* Lu par evergost_link.inc : l'état de la base commune va dans la réponse que Muse lit avant de parler. */
+void bleu_jepa_read(float *skill, float *surprise, int *ready) {
+    *skill = bj_gain(NULL, NULL, NULL, NULL, NULL);
+    *surprise = bj.surprise; *ready = atomic_load(&bj_on) && bj.hist > 300;
+}
+/* Côté journal (tâche à pile interne, seule à écrire la flash) : voir main/journal.c. */
+size_t bleu_jepa_size(void) { return sizeof(BleuJepaAcquis); }
+void *bleu_jepa_buffer(void) { return &bj_buf; }
+bool bleu_jepa_ask(void) { int z = 0; return bj.n_boot > 600 && atomic_compare_exchange_strong(&bj_xchg, &z, 1); }
+bool bleu_jepa_copy_ready(void) { return atomic_load(&bj_xchg) == 2; }
+void bleu_jepa_written(bool ok) { if (ok) bj_saves++; atomic_store(&bj_xchg, 0); }
+void bleu_jepa_loaded(void) { atomic_store(&bj_xchg, 3); }

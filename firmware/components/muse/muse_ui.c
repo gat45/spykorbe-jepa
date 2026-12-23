@@ -29,6 +29,9 @@
 #endif
 #if CONFIG_MUSE_LATEST_REPLY
 #include "muse_latest_reply.h"
+#if BLEU_STATS_TILE
+#include "muse_stats_tile.h"
+#endif
 #endif
 
 #include <stdatomic.h>
@@ -249,7 +252,13 @@ static lv_obj_t *s_settings;
 static lv_obj_t *s_status;     /* the Status page, one swipe right of the home */
 /* Page dots, at most: the latest reply (CONFIG_MUSE_LATEST_REPLY), Status
  * (the v1.0 home), the face or home, Settings; s_ndots of them are made. */
-#define PAGE_DOTS 4
+#define PAGE_DOTS 5
+/* SpykOrbe 23/12 : la page Mesures (muse_stats_tile.c) entre le visage et les Réglages. */
+#if BLEU_STATS_TILE
+#define STATS_PAGES 1
+#else
+#define STATS_PAGES 0
+#endif
 static lv_obj_t *s_dots[PAGE_DOTS];
 static int s_ndots;
 /* The v1.0 home: the reference layout on every full-layout touch
@@ -2690,9 +2699,15 @@ static void build_screen(void)
         muse_theme_set_style_bg_color(s_face, lv_color_black(), 0);
         lv_obj_set_style_bg_opa(s_face, LV_OPA_COVER, 0);
 #if CONFIG_MUSE_LATEST_REPLY
-        s_settings = lv_tileview_add_tile(s_tv, s_home ? 3 : 2, 0, LV_DIR_LEFT);
+#if BLEU_STATS_TILE
+        muse_stats_tile_build(s_tv, s_home ? 3 : 2);
+#endif
+        s_settings = lv_tileview_add_tile(s_tv, (s_home ? 3 : 2) + STATS_PAGES, 0, LV_DIR_LEFT);
 #else
-        s_settings = lv_tileview_add_tile(s_tv, s_home ? 2 : 1, 0, LV_DIR_LEFT);
+#if BLEU_STATS_TILE
+        muse_stats_tile_build(s_tv, s_home ? 2 : 1);
+#endif
+        s_settings = lv_tileview_add_tile(s_tv, (s_home ? 2 : 1) + STATS_PAGES, 0, LV_DIR_LEFT);
 #endif
         lv_obj_add_event_cb(s_tv, tile_changed_cb, LV_EVENT_VALUE_CHANGED, NULL);
         face = s_face;
@@ -3575,7 +3590,7 @@ static void build_overlays(void)
 #else
     const int latest = 0;
 #endif
-    s_ndots = s_tv ? latest + (s_home ? 3 : 2) : 0;
+    s_ndots = s_tv ? latest + (s_home ? 3 : 2) + STATS_PAGES : 0;
     muse_home_geom_t dg;
     muse_home_geom(s_w, s_h, muse_board->round, muse_board->corner_px, &dg);
     for (int i = 0; i < s_ndots; i++) {
@@ -3924,7 +3939,10 @@ static void update_chrome(float now)
         bool locked = muse_passcode_ui_locked_face();   /* locked: no Status, Settings or menus */
         s_swipe_enabled = (!page || !subpage) && !muse_home_holding() && !call && !locked;
         update_tileview_swipe();   /* nor while the screen mic, a volume swipe or a toggled note holds it */
-        int dot = page ? s_ndots - 1 : active == s_face ? s_ndots - 2 : active == s_status ? s_ndots - 3 : 0;
+        int dot = page ? s_ndots - 1 : active == s_face ? s_ndots - 2 - STATS_PAGES : active == s_status ? s_ndots - 3 - STATS_PAGES : 0;
+#if BLEU_STATS_TILE
+        if (active == muse_stats_tile()) dot = s_ndots - 2;
+#endif
         bool bench = muse_home_bench_shown();   /* the "Bench" mark takes their place */
         int shown = dot * 2 + (page && subpage) + (locked ? 8 : 0) + (bench ? 16 : 0);
         if (shown != s_shown_page) {
@@ -3947,6 +3965,9 @@ static void update_chrome(float now)
         bool reading = false;
 #if CONFIG_MUSE_LATEST_REPLY
         reading = active == muse_latest_reply_tile();
+#endif
+#if BLEU_STATS_TILE
+        reading = reading || active == muse_stats_tile();   /* une page à regarder, pas un menu */
 #endif
         if (active != s_face && !reading && ui_inactive_ms() > MENU_IDLE_CLOSE_MS) {
             muse_settings_ui_go_home();
@@ -4870,6 +4891,10 @@ void muse_ui_page_name(char *buf, size_t n)
     } else if (lv_tileview_get_tile_active(s_tv) == muse_latest_reply_tile()) {
         strlcpy(buf, "latest_reply", n);
 #endif
+#if BLEU_STATS_TILE
+    } else if (lv_tileview_get_tile_active(s_tv) == muse_stats_tile()) {
+        strlcpy(buf, "mesures", n);
+#endif
     } else if (lv_tileview_get_tile_active(s_tv) != s_settings) {
         strlcpy(buf, "face", n);
     } else if (muse_settings_ui_in_subpage()) {
@@ -4970,6 +4995,9 @@ static void frame_tick_body(void)
 #endif
 #if CONFIG_MUSE_LATEST_REPLY
     muse_latest_reply_tick();
+#endif
+#if BLEU_STATS_TILE
+    muse_stats_tile_tick(s_tv && lv_obj_get_scroll_x(s_tv) == lv_obj_get_x(muse_stats_tile()) && !muse_ui_dark());
 #endif
     update_control_hints(muse_state_mode(NULL));
     if (s_snapshot) {
@@ -5411,6 +5439,10 @@ void muse_ui_goto(const char *page)
     lv_display_trigger_activity(NULL);   /* counts as a touch for the menu's 30 s close */
     if (!strcmp(page, "status") && s_status) {
         lv_tileview_set_tile(s_tv, s_status, LV_ANIM_OFF);
+#if BLEU_STATS_TILE
+    } else if (!strcmp(page, "mesures")) {
+        lv_tileview_set_tile(s_tv, muse_stats_tile(), LV_ANIM_OFF);
+#endif
     } else if (!strncmp(page, "settings", 8)) {
         lv_tileview_set_tile(s_tv, s_settings, LV_ANIM_OFF);
         muse_settings_ui_go_home();

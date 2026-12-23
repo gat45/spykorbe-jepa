@@ -14,6 +14,9 @@
 #include "muse_settings.h"
 #include "muse_audio.h"
 #include "mg_ble.h"
+#include "voix.h"
+#include "repertoire.h"
+#include "bleu_stats.h"
 #include "nvs.h"
 
 extern void orb_set_enabled(int on);
@@ -71,6 +74,8 @@ static void bleu_restore(void)
     if (nvs_get_i8(h, "orb", &v) == ESP_OK && (v==0 || v==1)) orb_set_enabled(v);
     if (nvs_get_i8(h, "wm", &v) == ESP_OK && (v==0 || v==1)) orb_set_wm(v);
     if (nvs_get_i8(h, "on", &v) == ESP_OK && (v==0 || v==1)) s_on = v;
+    if (nvs_get_i8(h, "muse", &v) == ESP_OK && (v==0 || v==1)) bleu_muse_regle(v);
+    if (nvs_get_i8(h, "voix", &v) == ESP_OK && (v==0 || v==1)) bleu_voix_regle(v);
     if (nvs_get_i8(h, "perso", &v) == ESP_OK && v>=0 && v<=2) atomic_store(&s_perso, (int)v);
     nvs_close(h);
     ESP_LOGI(TAG, "réglages : orbe=%d world model=%d bleu=%d perso=%s", orb_get_enabled(), orb_get_wm(), (int)s_on, eg_perso_name((uint8_t)atomic_load(&s_perso)));
@@ -125,6 +130,7 @@ bool bleu_accueil(void)
     return atomic_load(&s_on) && atomic_load(&accueil_actif) && !muse_motion_quiet() && muse_settings_speaker_on() && muse_settings_volume() > 0;
 }
 
+static const char *bleu_repertoire(unsigned reg);
 static bool disponible(float *secs)
 {
     return atomic_load(&s_on) && !muse_state_asleep() && !muse_voice_in_call()
@@ -156,7 +162,12 @@ static void bleu_tick(uint32_t now)
     }
     unsigned i = cycle[reg] % 3;
     if (!disponible(&secs)) return;
-    muse_state_set_hint(proposals[reg][group][i]);
+    /* Sans Muse, il a sa propre voix : une fois sur trois la suggestion qui colle à la surprise, sinon son répertoire. */
+    const char *phrase = proposals[reg][group][i];
+    static unsigned n_dits;
+    if (!bleu_muse_joignable() && reg && n_dits++ % 3) phrase = bleu_repertoire(reg);
+    muse_state_set_hint(phrase);
+    bool dit = !bleu_muse_joignable() && bleu_dire_reg(reg, phrase);
     muse_state_make_happy();
     cycle[reg]++;
     previous = group;
@@ -164,7 +175,64 @@ static void bleu_tick(uint32_t now)
     atomic_store(&s_last, 1 + group * 3 + i);
     atomic_fetch_add(&s_said, 1);
     atomic_store(&s_next_s, now + 300u + esp_random() % 301u);
-    ESP_LOGI(TAG,"initiative I%02u, écran uniquement (perso=%s bl=%.2f sp=%.2f)",1 + group * 3 + i,eg_perso_name((uint8_t)reg),rep.bleu,rep.spykorbe);
+    ESP_LOGI(TAG,"initiative I%02u, %s (perso=%s bl=%.2f sp=%.2f)",1 + group * 3 + i,dit ? "dite" : "écran uniquement",eg_perso_name((uint8_t)reg),rep.bleu,rep.spykorbe);
+}
+/* Une mesure réelle de la carte, en mots ; tour à tour. */
+static void bleu_mesure(char *o, size_t n)
+{
+    static unsigned k;
+    bleu_stats_t s; bleu_stats_get(&s);
+    switch (k++ % 4) {
+    case 0: snprintf(o, n, "%u neurones actifs, et %d degrés sur la puce", s.neurones, s.temp_c); break;
+    case 1: snprintf(o, n, "une batterie à %d,%d volts", s.batt_mv / 1000, s.batt_mv % 1000 / 100); break;
+    case 2: snprintf(o, n, "%d kilo-octets de mémoire vive libre, et %d dans la grande mémoire", s.int_kb, s.psram_kb); break;
+    default: snprintf(o, n, "%u pas d'apprentissage depuis toujours", s.pas); break;
+    }
+    if (s.temp_c < 0 && k % 4 == 1) snprintf(o, n, "%u neurones actifs", s.neurones);
+}
+/* Une phrase du répertoire pour le registre reg (1 le Bleu, 2 Spykorbe), sans se répéter avant d'avoir tout dit. */
+static const char *bleu_repertoire(unsigned reg)
+{
+    static char t[300], m[120];
+    static unsigned tour[3], pas[3];
+    const bool sp = reg == 2;
+    const unsigned n_rep = sp ? REP_N(rep_soutenu) : REP_N(rep_bleu);
+    const unsigned n_per = sp ? REP_N(eg_perso_spykorbe) : REP_N(eg_perso_bleu);
+    const unsigned total = n_rep + n_per + 4;   /* + 4 phrases avec mesure */
+    if (!pas[reg]) pas[reg] = 7 + esp_random() % 10;   /* pas premier avec total : on visite tout */
+    while (total % pas[reg] == 0 || pas[reg] % total == 0) pas[reg]++;
+    unsigned i = (tour[reg] += pas[reg]) % total;
+    if (i < n_rep) return sp ? rep_soutenu[i] : rep_bleu[i];
+    i -= n_rep;
+    if (i < n_per) return (sp ? eg_perso_spykorbe : eg_perso_bleu)[i].text;
+    bleu_mesure(m, sizeof m);
+    const char *f = sp ? rep_soutenu_mesure[i % REP_N(rep_soutenu_mesure)] : rep_bleu_mesure[i % REP_N(rep_bleu_mesure)];
+    snprintf(t, sizeof t, f, m);
+    return t;
+}
+
+/* Appel demandé (bouton, mot d'éveil) alors que Muse n'est pas joignable : au lieu d'un simple « No Wi-Fi », le Bleu
+ * répond avec sa voix et ses vraies mesures. Appelé par muse_voice.c ; rend false s'il ne peut pas parler. */
+bool bleu_hors_ligne(void)
+{
+    static unsigned tour;
+    static char t[320];
+    if (!atomic_load(&s_on) || bleu_muse_joignable() || !bleu_voix_active()) return false;
+    bleu_stats_t s; bleu_stats_get(&s);
+    eg_rep_t rep; orb_persona_rep(&rep);
+    int reg = (int)atomic_load(&s_perso);
+    if (!reg) reg = rep.spykorbe > rep.bleu + .15f ? 2 : 1;
+    char etat[120];
+    (void)s; bleu_mesure(etat, sizeof etat);
+    static const char *const ouv_b[] = {"Hé, Muse n'est pas là.", "Muse est coupée, mon grand.", "Pas de Muse aujourd'hui, c'est moi qui cause."};
+    static const char *const ouv_s[] = {"Muse demeure hors de portée.", "Muse est en congé, et je la remplace de mon mieux.", "En l'absence de Muse, je réponds seul."};
+    bool coupee = !bleu_muse_active();
+    unsigned o = tour++ % 3;
+    if (reg == 2) snprintf(t, sizeof t, "%s Je puis parler, mais non vous comprendre sans elle. Je constate toutefois %s.", coupee && o == 0 ? ouv_s[1] : ouv_s[o], etat);
+    else snprintf(t, sizeof t, "%s Je cause tout seul, mais sans elle je te comprends pas. En attendant, j'ai %s.", coupee && o == 0 ? ouv_b[1] : ouv_b[o], etat);
+    if (!bleu_dire_reg((unsigned)reg, t)) return false;
+    muse_state_set_hint(bleu_muse_active() ? "Muse absente : voix locale" : "Muse coupée : voix locale");
+    return true;
 }
 static void bleu_task(void *arg)
 {
@@ -178,6 +246,7 @@ static void bleu_task(void *arg)
 
 bool bleu_console(const char *line)
 {
+    { extern void conscience_external(void); conscience_external(); }   /* conscience.h : >bleu.now n'est pas une initiative */
     { extern bool journal_console(const char *); if (journal_console(line)) return true; }   /* journal.py */
     { extern bool notes_console(const char *); if (notes_console(line)) return true; }   /* notes.py */
     if (!strcmp(line, "bleu.on")) {
@@ -191,6 +260,11 @@ bool bleu_console(const char *line)
         accueil_actif=true;
     } else if (!strcmp(line, "bleu.accueil=off")) {
         accueil_actif=false;
+    } else if (!strcmp(line, "bleu.dis")) {   /* une phrase du répertoire, tout de suite */
+        int reg = (int)atomic_load(&s_perso);
+        const char *p = bleu_repertoire(reg ? (unsigned)reg : 1u);
+        printf("@bleu dis %s : %s\n", bleu_dire_reg((unsigned)(reg ? reg : 1), p) ? "ok" : "refus", p);
+        return true;
     } else if (!strcmp(line, "bleu.now")) {
         if (atomic_load(&s_on)) s_now = true;
     } else if (!strncmp(line, "bleu.persona=", 13)) {
@@ -248,6 +322,7 @@ void bleu_start(void)
 void bleu_ready(void)
 {
     bleu_restore();
+    bleu_voix_depart();
     /* Petite pile en PSRAM : la tâche ne touche ni flash ni cache désactivé (texte constant, bandeau). */
     if (xTaskCreatePinnedToCoreWithCaps(bleu_task, "bleu", 4096, NULL, 2, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         ESP_LOGW(TAG, "tâche non créée : le Bleu reste muet");

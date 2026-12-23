@@ -114,3 +114,8 @@ CONFIG_MUSE_UI_LANG_FR=y
 
 # SpykOrbe, uniquement à l’ouverture volontaire d’un appel
 CONFIG_MUSE_REALTIME_VOICE_GREETING=y
+
+# 23/12 : table propre à la 1.75C (32 Mo), avec la partition « modeles » des 16 Mo du haut
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_muse_175c_32mb.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions_muse_175c_32mb.csv"

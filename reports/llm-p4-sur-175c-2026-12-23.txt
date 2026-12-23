@@ -1,0 +1,10 @@
+Modèle de langage P4 (Transformer V1024 d96 L3 ctx64 Q8, 327 k param.) + Engram (411 k param. Q8) porté sur la 1.75C.
+Binaire d672df08c26aca03 (3 477 504 octets), flash application seule COM7, « Hash of data verified ». Mesures du 23/12/2026.
+
+>llm.check   : jetons_ok=26/26 ecart_max_logits=4.29e-06 us_par_jeton=130589 (vecteurs Python de référence, sans Engram)
+>llm.gen sans Engram : jetons_entree=3 jetons_sortie=40 us_entree=164431 jetons_par_s=8.3
+   « Le petit chat était très flée.  Il était une fois, il y avait une petite fille nommée Lily. Elle aimait jouer avec ses amis. Ils ont vu un petit garçon nommé Timmy. Ils ont »
+>llm.gen avec Engram : jetons_entree=3 jetons_sortie=40 us_entree=222618 jetons_par_s=7.3
+   « Le petit chat était très fatigué.  Il était une fois, il y avait un petit garçon nommé Timmy. Il aimait jouer avec ses jouets et des poissons. Un jour, elle vit »
+Pendant le test : RAM interne 102 Kio (115 avant ; tâche llm de 12 Kio), 125 neurones, aucun redémarrage.
+Limites : décodage glouton, une seule invite ; style TinyStories (corpus d'entraînement), pas de conversation ; aucune émergence observée.

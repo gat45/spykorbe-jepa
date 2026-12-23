@@ -4902,9 +4902,10 @@ extern "C" void muse_chat_forget(void)
     post(CMD_FORGET, 0);
 }
 
+extern "C" __attribute__((weak)) bool bleu_muse_coupee(void) { return false; }   /* SpykOrbe : interrupteur Muse */
 extern "C" bool muse_chat_ready(void)
 {
-    return s_cmds && muse_chat_configured() && muse_wifi_connected();
+    return !bleu_muse_coupee() && s_cmds && muse_chat_configured() && muse_wifi_connected();
 }
 
 #if CONFIG_MUSE_RESEND_NOTES
@@ -5210,6 +5211,7 @@ extern "C" bool muse_chat_reply_waiting(void)
     return muse_options_pending() || s_incoming.load();
 }
 
+extern "C" void bleu_chat_tap(int type) __attribute__((weak));   /* SpykOrbe : bleu_jepa.h */
 extern "C" muse_chat_ev_t muse_chat_turn_event(char *text, size_t cap)
 {
     ev_t ev;
@@ -5221,6 +5223,7 @@ extern "C" muse_chat_ev_t muse_chat_turn_event(char *text, size_t cap)
                 s_last_fail = ev.fail;
             }
 #endif
+            if (bleu_chat_tap) bleu_chat_tap((int)ev.type);
             return ev.type;
         }
     }

@@ -10,6 +10,8 @@
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_partition.h"
+#include "esp_rom_crc.h"
+#include "esp_timer.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -114,12 +116,57 @@ static void j_flush(void)
     }
 }
 
+/* 23/12 : l'état appris du JEPA (bleu_jepa.h), deux secteurs en alternance juste avant les modèles.
+ * C'est cette tâche qui écrit la flash ; le calcul se fait dans la tâche de l'Orbe (échange par copie). */
+#define JP_OFF (2 * 1024 * 1024 - 8192)
+#define JP_MAGIC 0x4a504231u   /* « JPB1 » : à changer si BleuJepaAcquis change de sens à taille égale */
+#define JP_EVERY_S 1800
+typedef struct { uint32_t magic, seq, size, crc; } jp_hdr_t;
+extern size_t bleu_jepa_size(void); extern void *bleu_jepa_buffer(void); extern bool bleu_jepa_ask(void);
+extern bool bleu_jepa_copy_ready(void); extern void bleu_jepa_written(bool ok); extern void bleu_jepa_loaded(void);
+static uint32_t s_jp_seq;
+static void jp_load(void)
+{
+    jp_hdr_t h[2];
+    for (int k = 0; k < 2; k++) if (esp_partition_read(s_part, JP_OFF + k * J_SEC, &h[k], sizeof h[k]) != ESP_OK) h[k].magic = 0;
+    for (int pass = 0; pass < 2; pass++) {   /* le plus récent, sinon l'autre */
+        int k = -1;
+        for (int i = 0; i < 2; i++) if (h[i].magic == JP_MAGIC && h[i].size == bleu_jepa_size() && (k < 0 || h[i].seq > h[k].seq)) k = i;
+        if (k < 0) return;
+        if (h[k].seq > s_jp_seq) s_jp_seq = h[k].seq;
+        if (esp_partition_read(s_part, JP_OFF + k * J_SEC + sizeof(jp_hdr_t), bleu_jepa_buffer(), h[k].size) == ESP_OK
+            && esp_rom_crc32_le(0, bleu_jepa_buffer(), h[k].size) == h[k].crc) {
+            bleu_jepa_loaded();
+            ESP_LOGI("journal", "JEPA repris (sauvegarde %u)", (unsigned)h[k].seq);
+            return;
+        }
+        h[k].magic = 0;
+    }
+}
+static void jp_tick(void)
+{
+    static int64_t next = JP_EVERY_S * 1000000LL;
+    int64_t t = esp_timer_get_time();
+    if (t >= next && bleu_jepa_ask()) next = t + JP_EVERY_S * 1000000LL;
+    if (!bleu_jepa_copy_ready()) return;
+    jp_hdr_t h = {JP_MAGIC, s_jp_seq + 1, bleu_jepa_size(), esp_rom_crc32_le(0, bleu_jepa_buffer(), bleu_jepa_size())};
+    size_t off = JP_OFF + (h.seq & 1) * J_SEC;
+    bool ok = esp_partition_erase_range(s_part, off, J_SEC) == ESP_OK
+        && esp_partition_write(s_part, off + sizeof h, bleu_jepa_buffer(), h.size) == ESP_OK
+        && esp_partition_write(s_part, off, &h, sizeof h) == ESP_OK;   /* l'en-tête en dernier : coupure = ancien état */
+    if (ok) s_jp_seq = h.seq;
+    bleu_jepa_written(ok);
+    ESP_LOGI("journal", "JEPA %s (%u)", ok ? "sauve" : "NON sauve", (unsigned)h.seq);
+}
+
 static void j_task(void *arg)
 {
+    if (s_part->size >= JP_OFF + 2 * J_SEC) jp_load();
     vTaskDelay(pdMS_TO_TICKS(3000));
     ESP_LOGI("journal", "=== démarrage, raison %d", (int)esp_reset_reason());
     for (;;) {
         if (s_on) j_flush();
+        if (s_part->size >= JP_OFF + 2 * J_SEC) jp_tick();
         vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }
