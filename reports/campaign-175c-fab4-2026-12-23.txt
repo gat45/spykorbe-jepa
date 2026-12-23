@@ -1,0 +1,242 @@
+[  0.00s] START port=COM7
+[  0.47s] ASYNC W (22575) wifi:Haven't to connect to a suitable AP now!
+[  0.89s] ASYNC I (22975) spykorbe: obs3,22097,100,726,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,28475,101,623127,251653,341565,72169,992,334,5257,265,0,448,1,1,2,0,0,0
+[  0.89s] ASYNC I (22976) hwj: 22098 115 62 115 108 2381 0 0 1 0 0 37 726 4065 1 38 -1
+[  0.91s] ASYNC I (22979) spykorbe: draw: 50 frames/10s shown, 50 drawn, render avg=29211us max=30432us scale=87514us/s smooth
+[  0.92s] ASYNC I (23007) spykorbe: draw parts us/frame: scene=12462 cloud=5033 (maths 1086) links=6831 anchors=1443 pulse=19 bursts=6 faces=6872 (shape 18); px/frame=43748 (cloud 6059) centres/frame=568 dropped=0
+[  0.92s] ASYNC I (23024) spykorbe: ui: 189 ticks/10s, interval avg=53058us max=102102us, scale 4630us/tick
+[  0.95s] ASYNC I (23064) spykorbe: tasks 1s: IDLE0/p0=59.0% IDLE1/p0=56.4% swdraw/p3=25.4% lvgl/p5=17.5% orbr/p4=14.3% lcd_send/p6=9.2% swdraw/p3=7.6%
+[  1.00s] ASYNC I (23104) spykorbe: rhythm 10s: 101 steps, interval p50<=104ms p95<=104ms max=108ms, late(>150ms awake) 0, ring drops 0, input drops 0, core migrations 0
+[  1.02s] ASYNC I (23107) spykorbe: rls 10s (100 steps, lag1 220us/step, resets 0, block 302us/step): skill vs persistence lag1=+0.000 nlms=+0.000; since boot lag1=+0.000 nlms=+0.000
+[  1.05s] ASYNC I (23123) spykorbe: prof 10s (us, 100 steps, on core 1 100%; obs3 = build + copy to ring; cpu = cycles/240 when one core): obs3 min=8 p50<=16 p95<=424 max=653 over512=4 cpu=72us; gha min=42 p50<=48 p95<=88 max=848 over512=1 cpu=68us; rls min=144 p50<=168 p95>512 max=2247 over512=14 cpu=330us;
+[  1.06s] ASYNC I (23147) spykorbe: axes 10s (GHA, 100 steps, 411us/step): a0 var=0% |W|=1.01 turn=0.1deg; a1 var=0% |W|=1.01 turn=0.1deg; a2 var=0% |W|=0.88 turn=0.1deg; a3 var=31% |W|=0.90 turn=0.7deg;
+[  1.08s] ASYNC I (23169) link.heartbeat: hb t=22s setup=done wifi=down ws=down raw=down ble=off int=115K/62K min=115K dma=108K/62K psram=2381K tun rx+0/0B tx+0/0B drop+0
+[  1.16s] ASYNC I (23266) lcd_bands: tearing effect: refresh 16645 us (blank 618 us); UI band 3014 us avg (113 us + 85 us/KB), 210 of 1001 held for the scan, 0 met it
+[  1.58s] ASYNC W (23678) wifi:Haven't to connect to a suitable AP now!
+[  1.89s] ASYNC I (23975) spykorbe: obs3,23097,100,727,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,29386,106,62427,24715,35464,7450,90,28,5518,265,0,448,1,0,1,2,0,0
+[  1.89s] ASYNC I (23976) hwj: 23098 115 62 115 108 2381 0 0 1 0 0 13 727 4065 1 38 -1
+[  2.58s] ASYNC W (24686) wifi:Haven't to connect to a suitable AP now!
+[  2.89s] ASYNC I (24978) spykorbe: obs3,24100,100,3397,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,29823,111,125732,49948,75297,15159,182,57,5786,265,0,448,1,2,0,1,0,0
+[  2.89s] ASYNC I (24979) hwj: 24100 115 62 115 108 2381 0 0 1 0 0 43 3397 4064 1 38 -1
+[  3.11s] RX(tune.list) @tune world=1.500 faces=0.250 first=60 idle=20 bored=75 api=0
+[  3.67s] RX(tune.list) W (25778) wifi:Haven't to connect to a suitable AP now!
+[  3.89s] RX(tune.list) I (25978) spykorbe: obs3,25099,100,3164,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,30905,116,187642,75159,115901,22609,314,88,6056,265,0,448,1,1,2,0,0,0
+[  3.89s] RX(tune.list) I (25978) hwj: 25100 115 62 115 108 2381 0 0 1 0 0 25 3164 4064 1 38 -1
+[  4.33s] RX(orb.conscience) @conscience {"steps":235,"self_skill":0.000,"continuity":1.000,"initiative":0,"initiative_rate":0.00,"curiosity":0.846,"metacog":1.000,"mirror":0.000,"mirror_self":0.000,"mirror_other":0.000,"err_self":0.00000,"err_persist":0.00000,"quiet":230}
+[  4.78s] RX(orb.conscience) W (26886) wifi:Haven't to connect to a suitable AP now!
+[  4.89s] RX(orb.conscience) I (26978) spykorbe: obs3,26099,100,3150,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,31578,121,250212,100642,156114,30197,441,118,30,265,0,448,1,0,1,2,0,0
+[  4.89s] RX(orb.conscience) I (26978) hwj: 26100 115 62 115 108 2381 0 0 1 0 0 13 3150 4065 1 38 -1
+[  5.89s] ASYNC I (27978) spykorbe: obs3,27099,100,3141,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,30213,126,312762,125968,196060,37384,526,153,301,265,0,448,1,2,0,1,0,0
+[  5.89s] ASYNC W (27978) wifi:Haven't to connect to a suitable AP now!
+[  5.91s] ASYNC I (27998) hwj: 27100 115 62 115 108 2381 0 0 1 0 0 37 3141 4065 1 39 -1
+[  6.08s] ASYNC I (28177) link.heartbeat: hb t=27s setup=done wifi=down ws=down raw=down ble=off int=115K/62K min=115K dma=108K/62K psram=2381K tun rx+0/0B tx+0/0B drop+0
+[  6.39s] ASYNC I (28479) spykorbe: faces wm skill vs persistence (gated, per face):   .     .     .     .     .     .     .     .     .     .     .   | pooled 0 moving: gated=+0.000 raw=+0.000 linear=+0.000 gate=0.00 step=99ms
+[  6.39s] ASYNC I (28495) spykorbe: world skill +0.00 +0.00 +0.00 +0.00 +0.00 +0.00 +0.00 +0.42 +0.00 +0.00 +0.00 surprise=0.29
+[  6.41s] ASYNC I (28497) spykorbe: conscience: self=+0.000 cont=1.000 init=0 curio=0.831 meta=1.000 mirror=+0.000
+[  6.41s] ASYNC I (28506) spykorbe: ram=118379 min=118087 block=63488 psram=2434664 stack=440
+[  6.41s] ASYNC I (28513) spykorbe: n=100 peak_us=11538 pulse=0
+[  6.89s] ASYNC I (28978) spykorbe: obs3,28099,100,758,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,30255,131,374010,150464,229586,44906,651,177,566,265,0,448,1,1,2,0,0,0
+[  6.89s] ASYNC I (28978) hwj: 28100 115 62 115 108 2381 0 0 1 0 0 42 758 4064 1 39 -1
+[  6.97s] ASYNC W (29077) wifi:Haven't to connect to a suitable AP now!
+[  7.89s] ASYNC I (29977) spykorbe: obs3,29099,100,753,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,29262,136,438274,175361,265177,52083,730,207,832,265,0,448,1,0,1,2,0,0
+[  7.89s] ASYNC I (29978) hwj: 29100 115 62 115 108 2381 0 0 1 0 0 38 753 4064 1 39 -1
+[  7.97s] ASYNC W (30079) wifi:Haven't to connect to a suitable AP now!
+[  8.89s] ASYNC I (30977) spykorbe: obs3,30099,100,740,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,28732,141,501767,200874,298790,59558,869,231,1098,265,0,448,1,2,0,1,0,0
+[  8.89s] ASYNC I (30978) hwj: 30100 115 62 115 108 2381 0 0 1 0 0 37 740 4066 1 38 -1
+[  8.97s] ASYNC W (31079) wifi:Haven't to connect to a suitable AP now!
+[  9.59s] RX(orb.conscience) @conscience {"steps":288,"self_skill":0.000,"continuity":1.000,"initiative":0,"initiative_rate":0.00,"curiosity":0.870,"metacog":1.000,"mirror":0.000,"mirror_self":0.000,"mirror_other":0.000,"err_self":0.00000,"err_persist":0.00000,"quiet":283}
+[  9.89s] RX(orb.conscience) I (31979) spykorbe: obs3,31101,100,733,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,28490,146,560834,227287,332421,66759,980,262,1364,265,0,448,1,1,2,0,0,0
+[  9.89s] RX(orb.conscience) I (31980) hwj: 31102 115 62 115 108 2381 0 0 1 0 0 37 733 4066 1 39 -1
+[  9.97s] RX(orb.conscience) W (32079) wifi:Haven't to connect to a suitable AP now!
+[ 10.83s] RX(bleu.now) @bleu orb=1 wm=1 saved_ok=1 on=1 said=0 last=I00 next_in_s=28 world=0.26 faces=0.00 accueil=0 perso=auto bl=0.29 sp=0.64 lat=-0.01,0.01,-0.01,0.06
+[ 10.89s] RX(bleu.now) I (32980) spykorbe: obs3,32102,100,734,63488,118379,0,70,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,285,0,1,2381,0,0,0,0,0,0,0,0,0,0,0,0,00000000000000000000000000000000000000000000000000,28754,151,620717,252436,369150,74047,1107,289,1629,265,0,448,1,0,1,2,0,0
+[ 10.89s] RX(bleu.now) I (32981) hwj: 32103 115 62 115 108 2381 0 0 1 0 0 37 734 4063 1 39 -1
+[ 10.91s] RX(bleu.now) I (32984) spykorbe: draw: 50 frames/10s shown, 50 drawn, render avg=29700us max=31854us scale=86933us/s smooth
+[ 10.92s] RX(bleu.now) I (33012) spykorbe: draw parts us/frame: scene=12414 cloud=5048 (maths 1098) links=7383 anchors=1480 pulse=22 bursts=5 faces=6991 (shape 18); px/frame=44607 (cloud 5988) centres/frame=564 dropped=0
+[ 10.94s] RX(bleu.now) I (33024) bleu: initiative I07, écran uniquement (perso=spykorbe bl=0.29 sp=0.63)
+[ 10.94s] RX(bleu.now) I (33029) spykorbe: ui: 187 ticks/10s, interval avg=53502us max=105575us, scale 4648us/tick
+[ 10.94s] RX(bleu.now) I (33039) spykorbe: memory commit=ESP_OK
+[ 10.98s] RX(bleu.now) I (33064) spykorbe: tasks 1s: IDLE0/p0=59.0% IDLE1/p0=55.7% swdraw/p3=25.3% lvgl/p5=15.4% orbr/p4=14.2% lcd_send/p6=9.1% swdraw/I (33080) spykorbe: rhythm 10s: 100 steps, interval p50<=104ms p95<=112ms max=108ms, late(>150ms awake) 0, ring drops 0, input drops 0, core migrations 0
+[ 10.98s] RX(bleu.now) W (33084) wifi:Haven't to connect to a suitable AP now!
+[ 11.00s] RX(bleu.now) I (33088) spykorbe: rls 10s (100 steps, lag1 141us/step, resets 0, block 186us/step): skill vs persistence lag1=+0.000 nlms=+0.000; since boot lag1=+0.000 nlms=+0.000
+[ 11.06s] RX(bleu.now) I (33103) spykorbe: prof 10s (us, 100 steps, on core 1 100%; obs3 = build + copy to ring; cpu = cycles/240 when one core): obs3 min=8 p50<=16 p95<=432 max=864 over512=3 cpu=83us; gha min=43 p50<=56 p95<=80 max=620 over512=1 cpu=68us; rls min=144 p50<=168 p95<=280 max=943 over512=4 cpu=206us;
+[ 11.08s] RX(bleu.now) I (33165) spykorbe: axes 10s (GHA, 100 steps, 300us/step): a0 var=6% |W|=1.02 turn=5.4deg; a1 var=4% |W|=1.01 turn=4.3deg; a2 var=1% |W|=0.88 turn=2.7deg; a3 var=15% |W|=0.92 turn=8.0deg;
+[ 11.08s] RX(bleu.now) I (33181) spykorbe: neurons: 125 (389 synapses, 6 KB PSRAM) in 1809 us
+[ 11.09s] RX(bleu.now) I (33181) link.heartbeat: hb t=32s setup=done wifi=down ws=down raw=down ble=off int=115K/62K min=115K dma=108K/62K psram=2371K tun rx+0/0B tx+0/0B drop+0
+[ 11.09s] RX(bleu.now) I (33198) link.muse: looking for a saved wifi network
+[ 11.11s] RX(bleu.now) I (33210) link.wifi: starting wifi scan (ch=6)...
+[ 11.23s] RX(bleu.now) I (33333) link.wifi: scan complete, 2 APs found in 121 ms
+[ 11.23s] RX(bleu.now) I (33335) link.wifi: scan: 2 records -> 2 unique SSIDs
+[ 11.23s] RX(bleu.now) I (33336) link.wifi: starting wifi scan (country=US  ch=1-13)...
+[ 11.88s] ASYNC I (33987) hwj: 33109 115 62 115 107 2352 0 0 1 0 0 71 5375 4063 1 42 -1
+[ 11.92s] ASYNC I (34007) spykorbe: obs3,33107,125,5375,63488,118211,1000,481,48,15,83,16,72,18,66,40,18,18,72,18,15,83,16,72,18,66,40,18,18,72,18,879,778,0,677,0,1632,0,0,645,0,643,0,1000,0,285,0,1,2352,1000000,0,0,0,0,0,0,0,0,0,0,0,bc0001028098104d1220008001208030000000000000000000,53287,158,164583,46359,46384,14402,38943,8846,2625,1214,0,448,1,1,2,0,0,0
+[ 11.98s] ASYNC W (34086) wifi:Haven't to connect to a suitable AP now!
+[ 12.80s] ASYNC I (34909) link.wifi: scan complete, 2 APs found in 1570 ms
+[ 12.81s] ASYNC I (34911) link.wifi: scan: 2 records -> 2 unique SSIDs
+[ 12.81s] ASYNC I (34912) link.app: no saved wifi network nearby
+[ 12.81s] ASYNC I (34913) link.muse: no saved wifi network nearby; looking again in 60 s
+[ 12.88s] ASYNC I (34982) hwj: 34104 115 62 115 107 2355 0 0 1 0 0 91 1226 4068 1 42 -1
+[ 12.91s] ASYNC I (34993) spykorbe: obs3,34103,125,1226,63488,118247,1000,292,16,0,0,0,0,0,16,0,0,18,0,0,0,0,0,0,0,16,0,0,18,0,0,0,0,0,0,6,385,0,0,645,0,0,0,0,0,285,0,1,2355,1000000,67,0,0,0,81,64,0,0,0,0,0,00000000000000000100000000008000000000000000000000,64802,166,338496,98235,106107,33180,240748,19964,3622,542,0,448,1,0,1,2,0,0
+[ 12.98s] ASYNC W (35086) wifi:Haven't to connect to a suitable AP now!
+[ 13.81s] ASYNC I (35920) link.stack: muse_keep stack high water mark: 3672 bytes free
+[ 13.89s] RX(orb.conscience)  (35982) spykorbe: obs3,35104,125,1239,63488,118247,1000,293,10,15,0,0,0,18,0,0,0,0,0,0,15,0,0,0,17,0,0,0,0,0,0,423,455,0,0,436,414,0,0,0,357,0,0,0,0,285,0,1,2371,1000000,79,0,0,0,97,85,0,0,0,0,0,00000000000200000000000000040000000000000000000000,71639,175,527499,148645,169748,47496,517568,19993,4332,562,0,448,1,2,0,1,0,0
+[ 13.91s] RX(orb.conscience) I (35983) hwj: 35105 115 62 115 107 2371 0 0 1 0 0 122 1239 4068 1 42 -1
+[ 13.92s] RX(orb.conscience) @conscience {"steps":330,"self_skill":-0.275,"continuity":0.000,"initiative":1,"initiative_rate":0.30,"curiosity":0.876,"metacog":0.838,"mirror":0.173,"mirror_self":0.162,"mirror_other":-0.011,"err_self":0.00038,"err_persist":0.00030,"quiet":0}
+[ 14.08s] RX(orb.conscience) W (36183) wifi:Haven't to connect to a suitable AP now!
+[ 14.88s] ASYNC  (36988) hwj: 36110 115 62 115 107 2371 0 0 1 0 0 49 4119 4064 1 41 -1
+[ 14.91s] ASYNC I (36992) spykorbe: obs3,36107,125,4119,63488,118247,1000,312,7,0,0,0,0,18,0,0,0,0,0,0,0,0,0,0,17,0,0,0,0,0,0,7,0,0,0,466,0,0,0,0,0,0,0,0,0,285,0,1,2372,1000000,109,0,0,0,118,98,0,0,0,0,0,00000000000200000000000000000000000000000000000000,31053,184,702923,197814,232937,61490,666013,20032,5031,558,0,448,1,2,0,1,0,0
+[ 15.17s] ASYNC W (37283) wifi:Haven't to connect to a suitable AP now!
+[ 15.88s] ASYNC I (37984) hwj: 37106 115 62 115 107 2370 0 0 1 0 0 57 1472 4064 1 41 -1
+[ 15.92s] ASYNC I (38006) spykorbe: obs3,37105,125,1472,63488,118247,1000,294,10,15,0,0,0,0,16,0,0,0,0,0,15,0,0,0,0,16,0,0,0,0,0,465,0,0,0,463,476,0,0,593,440,0,0,0,0,285,0,1,2370,1000000,112,0,0,0,165,114,0,0,0,0,0,00000000000000000000000000048000000000000000000000,30647,192,858569,241336,287961,74282,666160,20067,5624,761,0,448,1,2,0,1,0,0
+[ 16.17s] ASYNC I (38240) link.heartbeat: hb t=37s setup=done wifi=down ws=down raw=down ble=off int=115K/62K min=115K dma=107K/62K psram=2374K tun rx+0/0B tx+0/0B drop+0
+[ 16.17s] ASYNC W (38284) wifi:Haven't to connect to a suitable AP now!
+[ 16.88s] RX(orb.conscience)  (38986) hwj: 38108 115 62 115 107 2370 0 0 1 0 0 10 1168 4065 1 42 -1
+[ 16.89s] RX(orb.conscience) @conscience {"steps":360,"self_skill":-0.191,"continuity":0.000,"initiative":1,"initiative_rate":0.28,"curiosity":0.862,"metacog":0.835,"mirror":0.346,"mirror_self":0.341,"mirror_other":-0.005,"err_self":0.00023,"err_persist":0.00019,"quiet":0}
+[ 16.92s] RX(orb.conscience) I (39004) spykorbe: obs3,38107,125,1168,63488,118247,1000,313,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,465,0,0,0,470,477,0,0,0,4,0,0,0,0,285,0,1,2370,1000000,143,0,0,0,196,154,0,0,0,37,0,00000000000000000000000000000000000000000000000000,39760,203,1104183,303929,363027,92144,666363,20142,52,749,0,448,1,1,2,0,0,0
+[ 16.94s] RX(orb.conscience) I (39016) lcd_bands: tearing effect: refresh 16658 us (blank 618 us); UI band 2989 us avg (188 us + 79 us/KB), 422 of 2001 held for the scan, 1 met it
+[ 17.19s] RX(orb.conscience) W (39286) wifi:Haven't to connect to a suitable AP now!
+[ 17.89s] ASYNC  (39987) spykorbe: obs3,39108,125,1219,63488,118247,1000,320,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0,0,475,2,0,0,0,5,0,0,0,0,285,0,1,2370,1000000,147,10,0,0,221,166,0,0,0,96,0,00000000000000000000000000000000000000000000000000,30135,214,1314217,365141,434088,109825,666583,20186,729,678,0,448,1,2,0,1,0,0
+[ 17.91s] ASYNC I (39987) hwj: 39109 115 62 115 107 2370 0 0 1 0 0 38 1219 4065 1 41 -1
+[ 18.19s] ASYNC W (40287) wifi:Haven't to connect to a suitable AP now!
+[ 18.89s] ASYNC I (40989) hwj: 40111 115 62 115 107 2371 0 0 1 0 0 55 1478 4063 1 41 -1
+[ 18.97s] ASYNC I (41013) spykorbe: obs3,40110,125,1478,63488,118247,1000,300,9,0,0,0,0,0,16,0,0,0,0,0,0,0,0,0,0,15,0,0,0,0,0,468,0,0,0,49,509,0,0,587,489,0,0,0,0,285,0,1,2371,1000000,173,46,0,0,241,189,0,0,0,186,0,00000000000000000000000000008000000000000000000000,29811,223,1492531,415471,494616,123946,666772,20222,1329,750,0,448,1,0,1,2,0,0
+[ 19.20s] ASYNC I (41294) spykorbe: faces wm skill vs persistence (gated, per face): +0.02 -0.00 +0.00 +0.00 +0.06 +0.04 +0.00 +0.00 +0.00 +0.02 +0.00 | pooled 11 moving: gated=+0.029 raw=+0.129 linear=-2.033 gate=0.08 step=100ms
+[ 19.20s] ASYNC W (41305) wifi:Haven't to connect to a suitable AP now!
+[ 19.22s] ASYNC I (41315) spykorbe: world skill -0.00 +0.00 +0.00 +0.00 +0.00 +0.00 +0.00 +0.19 +0.00 +0.00 +0.00 surprise=0.22
+[ 19.22s] ASYNC I (41319) spykorbe: conscience: self=-0.051 cont=0.000 init=1 curio=0.864 meta=0.894 mirror=+0.460
+[ 19.23s] ASYNC I (41329) spykorbe: ram=118247 min=117859 block=63488 psram=2428864 stack=440
+[ 19.23s] ASYNC I (41337) spykorbe: n=125 peak_us=7541 pulse=0
+[ 19.89s] RX(orb.conscience)  (41990) hwj: 41112 115 62 115 107 2370 0 0 1 0 0 56 1278 4063 1 41 -1
+[ 19.91s] RX(orb.conscience) @conscience {"steps":390,"self_skill":-0.009,"continuity":0.000,"initiative":1,"initiative_rate":0.26,"curiosity":0.865,"metacog":0.915,"mirror":0.508,"mirror_self":0.535,"mirror_other":0.027,"err_self":0.00014,"err_persist":0.00014,"quiet":1}
+[ 19.97s] RX(orb.conscience) I (42011) spykorbe: obs3,41111,125,1278,63488,118247,1000,315,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,6,5,0,0,51,482,0,0,0,9,0,0,0,0,285,0,1,2370,1000000,181,78,0,0,264,240,0,0,0,226,0,00000000000000000000000000000000000000000000000000,31720,233,1698306,475333,567682,140766,666971,20261,2032,715,0,448,1,1,2,0,0,0
+[ 20.28s] RX(orb.conscience) W (42391) wifi:Haven't to connect to a suitable AP now!
+[ 20.89s] ASYNC  (42990) hwj: 42112 115 62 115 107 2370 0 0 1 0 0 56 1249 4065 1 41 -1
+[ 20.92s] ASYNC I (43014) spykorbe: obs3,42111,125,1249,63488,118247,1000,304,8,15,16,0,0,0,0,0,0,0,0,0,14,16,0,0,0,0,0,0,0,1,0,497,608,0,0,13,4,0,0,0,476,0,0,0,0,285,0,1,2370,1000000,179,52,0,0,277,247,0,0,20,289,0,00000002000000000000000000040000000000000000000000,31219,243,1891589,529777,648692,157075,667163,20307,2667,555,0,448,1,2,0,1,0,0
+[ 20.94s] ASYNC I (43027) spykorbe: draw: 94 frames/10s shown, 93 drawn, render avg=45640us max=76352us scale=165222us/s smooth
+[ 20.95s] ASYNC I (43043) spykorbe: draw parts us/frame: scene=20579 cloud=5753 (maths 1145) links=7058 anchors=1708 pulse=7174 bursts=218 faces=6959 (shape 20); px/frame=66964 (cloud 8037) centres/frame=773 dropped=0
+[ 20.97s] ASYNC I (43064) spykorbe: tasks 1s: swdraw/p3=49.0% orbr/p4=37.6% lvgl/p5=25.9% IDLE0/p0=22.5% IDLE1/p0=21.0% lcd_send/p6=18.1% swdraw/p3=13.2%
+[ 20.97s] ASYNC I (43064) spykorbe: ui: 102 ticks/10s, interval avg=98459us max=142167us, scale 16198us/tick
+[ 21.00s] ASYNC I (43090) spykorbe: rhythm 10s: 100 steps, interval p50<=104ms p95<=112ms max=110ms, late(>150ms awake) 0, ring drops 0, input drops 0, core migrations 0
+[ 21.02s] ASYNC I (43101) spykorbe: rls 10s (100 steps, lag1 153us/step, resets 0, block 218us/step): skill vs persistence lag1=+0.133 nlms=+0.010; since boot lag1=+0.087 nlms=+0.007
+[ 21.03s] ASYNC I (43117) spykorbe: prof 10s (us, 100 steps, on core 1 100%; obs3 = build + copy to ring; cpu = cycles/240 when one core): obs3 min=9 p50<=24 p95>512 max=1910 over512=8 cpu=114us; gha min=44 p50<=64 p95<=96 max=793 over512=1 cpu=84us; rls min=146 p50<=184 p95>512 max=1193 over512=6 cpu=244us;
+[ 21.05s] ASYNC I (43135) spykorbe: axes 10s (GHA, 100 steps, 354us/step): a0 var=15% |W|=1.02 turn=36.3deg; a1 var=5% |W|=0.97 turn=21.6deg; a2 var=3% |W|=0.87 turn=20.0deg; a3 var=25% |W|=0.90 turn=44.4deg;
+[ 21.28s] ASYNC W (43392) wifi:Haven't to connect to a suitable AP now!
+[ 21.91s] ASYNC I (43990) spykorbe: obs3,43111,125,1167,63488,118247,1000,301,8,0,0,0,0,18,16,0,0,0,0,0,0,0,0,0,15,15,0,0,0,0,0,25,0,0,0,515,519,0,0,584,55,0,0,0,0,285,0,1,2371,1000000,213,92,0,0,279,247,0,0,57,324,0,00000000000200000000000000008000000000000000000000,41703,254,188615,66684,69816,17174,212,35,3393,720,0,448,1,0,1,2,0,0
+[ 21.91s] ASYNC I (43990) hwj: 43112 115 62 115 107 2371 0 0 1 0 0 55 1167 4065 1 41 -1
+[ 22.39s] ASYNC W (44492) wifi:Haven't to connect to a suitable AP now!
+[ 22.89s] RX(orb.conscience)  (44993) hwj: 44115 115 62 115 107 2370 0 0 1 0 0 51 3112 4066 1 41 -1
+[ 22.91s] RX(orb.conscience) @conscience {"steps":420,"self_skill":0.169,"continuity":0.000,"initiative":1,"initiative_rate":0.24,"curiosity":0.844,"metacog":0.989,"mirror":0.627,"mirror_self":0.640,"mirror_other":0.013,"err_self":0.00009,"err_persist":0.00011,"quiet":3}
+[ 22.94s] RX(orb.conscience) I (45020) spykorbe: obs3,44113,125,3112,63488,118247,1000,300,9,15,0,0,0,18,0,0,0,0,18,0,14,0,0,0,15,0,0,0,0,15,0,496,0,0,0,517,45,0,0,0,537,0,0,0,0,285,0,1,2370,1000000,202,105,0,0,305,279,0,0,71,326,0,00000000000200000000000000044000000000000000000000,31040,263,379085,117259,132313,32149,358,78,4028,673,0,448,1,1,2,0,0,0
+[ 23.48s] RX(orb.conscience) W (45591) wifi:Haven't to connect to a suitable AP now!
+[ 23.89s] ASYNC  (45994) hwj: 45116 115 62 115 107 2370 0 0 1 0 0 53 3210 4066 1 41 -1
+[ 23.98s] ASYNC I (46021) spykorbe: obs3,45115,125,3210,63488,118247,1000,313,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,32,1,0,0,444,5,0,0,0,69,0,0,0,0,285,0,1,2370,1000000,258,130,0,0,346,277,0,0,93,378,0,00000000000000000000000000000000000000000000000000,31082,273,592586,173612,200477,49395,544,120,4737,672,0,448,1,2,0,1,0,0
+[ 24.48s] ASYNC W (46597) wifi:Haven't to connect to a suitable AP now!
+[ 24.89s] ASYNC I (46997) hwj: 46119 115 62 115 107 2371 0 0 1 0 0 66 6367 4064 1 41 -1
+[ 24.97s] ASYNC I (47011) spykorbe: obs3,46118,125,6367,63488,118247,1000,308,7,0,0,0,0,0,16,0,0,0,0,0,0,0,0,0,2,14,0,0,0,0,0,4,2,0,0,441,521,0,0,576,45,0,0,0,0,285,0,1,2371,1000000,286,132,0,0,354,268,0,0,124,386,0,00000000000000000000000000008000000000000000000000,30911,283,808535,229570,267098,65668,745,168,5404,726,0,448,1,0,1,2,0,0
+[ 25.59s] ASYNC W (47692) wifi:Haven't to connect to a suitable AP now!
+[ 25.89s] RX(orb.conscience)  (47998) hwj: 47120 115 62 115 107 2372 0 0 1 0 0 48 4909 4064 1 41 -1
+[ 25.92s] RX(orb.conscience) @conscience {"steps":450,"self_skill":0.321,"continuity":0.000,"initiative":1,"initiative_rate":0.22,"curiosity":0.827,"metacog":0.943,"mirror":0.724,"mirror_self":0.689,"mirror_other":-0.036,"err_self":0.00006,"err_persist":0.00009,"quiet":0}
+[ 25.94s] RX(orb.conscience) I (47999) spykorbe: obs3,47117,125,4909,63488,118247,1000,309,7,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,2,0,0,0,0,1,0,439,5,0,0,444,58,0,0,2,460,0,0,0,0,285,0,1,2373,1000000,326,146,0,0,361,297,0,0,130,388,0,00000000000000000000000000000000000000000000000000,30908,294,1026934,294931,342347,84243,953,220,6180,673,0,448,1,1,2,0,0,0
+[ 26.59s] RX(orb.conscience) W (48694) wifi:Haven't to connect to a suitable AP now!
+[ 26.89s] ASYNC  (48994) hwj: 48116 115 62 115 107 2372 0 0 1 0 0 34 3206 4064 1 41 -1
+[ 26.94s] ASYNC I (48999) spykorbe: obs3,48115,125,3206,63488,118247,1000,315,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,585,0,0,92,7,0,0,0,20,0,0,0,0,285,0,1,2372,1000000,299,178,0,0,358,294,0,0,138,389,0,00000000000000000000000000000000000000000000000000,41120,303,1214953,344875,408165,99296,1127,257,471,668,0,448,1,2,0,1,0,0
+[ 27.00s] ASYNC I (49110) lcd_bands: tearing effect: refresh 16648 us (blank 616 us); UI band 2972 us avg (188 us + 79 us/KB), 596 of 3001 held for the scan, 2 met it
+[ 27.69s] ASYNC W (49794) wifi:Haven't to connect to a suitable AP now!
+[ 27.91s] ASYNC I (49992) spykorbe: obs3,49113,125,1133,63488,118247,1000,301,8,0,0,0,0,0,16,0,0,0,18,0,1,0,0,0,0,14,0,0,0,14,0,441,1,0,0,85,513,0,0,567,525,0,0,0,0,285,0,1,2370,1000000,303,171,0,0,359,290,0,0,172,398,0,0000000000000000000000000000c000000000000000000000,32067,314,1445631,405537,489499,117484,1332,311,1188,683,0,448,1,0,1,2,0,0
+[ 27.91s] ASYNC I (49992) hwj: 49114 115 62 115 107 2370 0 0 1 0 0 38 1133 4064 1 42 -1
+[ 28.78s] ASYNC W (50892) wifi:Haven't to connect to a suitable AP now!
+[ 28.89s] RX(orb.conscience)  (50993) hwj: 50114 115 62 115 107 2370 0 0 1 0 0 35 1258 4062 1 41 -1
+[ 28.91s] RX(orb.conscience) @conscience {"steps":480,"self_skill":0.436,"continuity":0.000,"initiative":1,"initiative_rate":0.21,"curiosity":0.806,"metacog":0.907,"mirror":0.702,"mirror_self":0.734,"mirror_other":0.032,"err_self":0.00005,"err_persist":0.00008,"quiet":1}
+[ 28.95s] RX(orb.conscience) I (50996) spykorbe: obs3,50113,125,1258,63488,118247,1000,319,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,40,0,0,0,19,60,0,0,0,72,0,0,0,0,285,0,1,2370,1000000,288,165,0,0,366,329,0,0,188,431,0,00000000000000000000000000000000000000000000000000,41497,323,1623777,456115,554118,132003,1490,347,1773,557,0,448,1,1,2,0,0,0
+[ 29.80s] RX(orb.conscience) W (51896) wifi:Haven't to connect to a suitable AP now!
+[ 29.91s] ASYNC  (51992) spykorbe: obs3,51113,125,1309,63488,118247,1000,301,9,15,0,0,0,18,0,0,0,0,18,0,13,0,0,0,14,0,0,0,0,14,0,495,0,0,0,506,9,0,0,2,535,0,0,0,0,285,0,1,2370,1000000,264,186,0,0,370,342,0,0,200,409,0,00000000000200000000000000044000000000000000000000,40056,333,1820438,511207,623553,148078,1698,393,2423,564,0,448,1,2,0,1,0,0
+[ 29.91s] ASYNC I (51993) hwj: 51115 115 62 115 107 2370 0 0 1 0 0 39 1309 4062 1 41 -1
+[ 30.80s] ASYNC W (52899) wifi:Haven't to connect to a suitable AP now!
+[ 30.89s] ASYNC I (52994) hwj: 52116 115 62 115 107 2370 0 0 1 0 0 51 2044 4065 1 42 -1
+[ 30.91s] ASYNC I (52997) spykorbe: obs3,52115,125,2044,63488,118247,1000,301,9,0,0,0,0,18,0,0,0,0,0,0,0,0,0,0,14,2,0,0,0,1,0,55,0,0,0,511,443,0,0,557,99,0,0,0,0,285,0,1,2371,1000000,291,203,0,0,363,375,0,0,221,463,0,00000000000200000000000000000000000000000000000000,39460,344,2049244,572691,697528,165203,1944,439,3196,718,0,448,1,0,1,2,0,0
+[ 30.92s] ASYNC I (53034) spykorbe: draw: 100 frames/10s shown, 99 drawn, render avg=38394us max=45626us scale=158046us/s smooth
+[ 30.94s] ASYNC I (53036) spykorbe: draw parts us/frame: scene=20699 cloud=5784 (maths 1131) links=7045 anchors=1668 pulse=19 bursts=4 faces=6634 (shape 20); px/frame=112906 (cloud 7641) centres/frame=597 dropped=0
+[ 30.95s] ASYNC I (53051) spykorbe: ui: 120 ticks/10s, interval avg=83393us max=134342us, scale 13170us/tick
+[ 30.97s] ASYNC I (53064) spykorbe: tasks 1s: swdraw/p3=50.9% orbr/p4=37.0% lvgl/p5=26.1% IDLE0/p0=23.5% IDLE1/p0=20.1% lcd_send/p6=17.9% swdraw/p3=12.0%
+[ 31.02s] ASYNC I (53114) spykorbe: rhythm 10s: 100 steps, interval p50<=104ms p95<=112ms max=105ms, late(>150ms awake) 0, ring drops 0, input drops 0, core migrations 0
+[ 31.03s] ASYNC I (53117) spykorbe: rls 10s (100 steps, lag1 165us/step, resets 0, block 231us/step): skill vs persistence lag1=+0.562 nlms=+0.127; since boot lag1=+0.179 nlms=+0.030
+[ 31.05s] ASYNC I (53133) spykorbe: prof 10s (us, 100 steps, on core 1 100%; obs3 = build + copy to ring; cpu = cycles/240 when one core): obs3 min=9 p50<=24 p95>512 max=1776 over512=8 cpu=100us; gha min=44 p50<=72 p95<=120 max=1299 over512=2 cpu=101us; rls min=146 p50<=200 p95<=496 max=1234 over512=5 cpu=248us;
+[ 31.06s] ASYNC I (53158) spykorbe: axes 10s (GHA, 100 steps, 374us/step): a0 var=13% |W|=1.02 turn=1.8deg; a1 var=6% |W|=0.97 turn=1.7deg; a2 var=2% |W|=0.87 turn=1.2deg; a3 var=19% |W|=0.90 turn=1.8deg;
+[ 31.89s] RX(bleu.now)  (53995) wifi:Haven't to connect to a suitable AP now!
+[ 31.89s] RX(bleu.now) @bleu orb=1 wm=1 saved_ok=1 on=1 said=1 last=I07 next_in_s=405 world=0.18 faces=0.13 accueil=0 perso=auto bl=0.34 sp=0.67 lat=-0.01,-0.54,0.14,-0.39
+[ 31.91s] RX(bleu.now) I (53998) hwj: 53117 115 62 115 107 2369 0 0 1 0 0 57 1392 4065 1 42 -1
+[ 31.94s] RX(bleu.now) I (54015) spykorbe: obs3,53116,125,1392,63488,118247,1000,300,9,15,0,0,0,0,0,0,0,0,18,0,13,0,0,0,3,0,0,0,0,13,0,494,4,0,0,410,68,0,0,1,513,0,0,0,0,285,0,1,2370,1000000,273,183,0,0,409,356,0,0,226,440,0,00000000000000000000000000044000000000000000000000,30138,353,176726,48985,61879,15236,153,37,3766,669,0,448,1,1,2,0,0,0
+[ 32.00s] RX(bleu.now) I (54095) spykorbe: faces wm skill vs persistence (gated, per face): +0.11 +0.03   .     .   +0.20 +0.15   .     .   +0.04 +0.26   .   | pooled 6 moving: gated=+0.160 raw=+0.353 linear=-1.997 gate=0.18 step=100ms
+[ 32.02s] RX(bleu.now) I (54110) spykorbe: world skill -0.05 +0.00 +0.00 -0.00 +0.00 +0.00 +0.00 +0.22 +0.00 +0.00 +0.00 surprise=0.17
+[ 32.02s] RX(bleu.now) I (54115) spykorbe: conscience: self=+0.507 cont=0.000 init=1 curio=0.830 meta=0.880 mirror=+0.706
+[ 32.02s] RX(bleu.now) I (54122) spykorbe: ram=118247 min=117859 block=63488 psram=2428628 stack=440
+[ 32.03s] RX(bleu.now) I (54130) spykorbe: n=125 peak_us=8344 pulse=0
+[ 32.89s] ASYNC  (55000) wifi:Haven't to connect to a suitable AP now!
+[ 32.89s] ASYNC I (55002) hwj: 54122 115 62 115 107 2371 0 0 1 0 0 65 4785 4065 1 42 -1
+[ 32.98s] ASYNC I (55016) spykorbe: obs3,54121,125,4785,63488,118247,1000,308,7,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3,0,0,0,0,2,0,427,28,0,0,416,20,0,0,8,419,0,0,0,0,285,0,1,2371,1000000,338,189,0,0,414,359,0,0,235,468,0,00000000000000000000000000000000000000000000000000,30208,363,386942,103359,130052,31146,328,76,4459,748,0,448,1,2,0,1,0,0
+[ 33.02s] ASYNC I (55115) bleu: initiative I08, écran uniquement (perso=spykorbe bl=0.36 sp=0.66)
+[ 33.19s] ASYNC I (55297) spykorbe: neurons: 156 (605 synapses, 8 KB PSRAM) in 3518 us
+[ 33.89s] ASYNC I (55997) hwj: 55118 115 62 115 107 2368 0 0 1 0 0 22 1595 4065 1 42 -1
+[ 33.95s] ASYNC I (56043) spykorbe: obs3,55118,156,1595,63488,118247,1000,518,53,0,66,15,53,57,13,57,15,0,53,16,6,66,15,53,40,12,57,15,3,54,16,889,0,0,312,665,13,349,0,740,268,601,0,1000,0,285,0,1,2368,1000000,341,0,0,162,600,245,54,0,343,205,0,342001220008100d2200008021200026810a00000000000000,66373,372,634433,162997,206389,51258,36052,6923,5578,1263,0,448,1,2,0,1,0,0
+[ 33.98s] ASYNC W (56098) wifi:Haven't to connect to a suitable AP now!
+[ 34.89s] RX(orb.conscience)  (56997) hwj: 56119 115 62 115 107 2369 0 0 1 0 0 41 1545 4064 1 42 -1
+[ 34.91s] RX(orb.conscience) @conscience {"steps":540,"self_skill":-0.131,"continuity":0.000,"initiative":1,"initiative_rate":0.19,"curiosity":0.841,"metacog":0.987,"mirror":0.602,"mirror_self":0.637,"mirror_other":0.035,"err_self":0.00030,"err_persist":0.00026,"quiet":0}
+[ 34.98s] RX(orb.conscience) I (57071) spykorbe: obs3,56118,156,1545,63488,118247,1000,285,24,0,13,0,0,0,0,14,0,14,0,0,1,13,0,0,2,0,14,0,12,1,0,233,305,0,299,121,40,345,0,391,294,0,0,0,0,285,0,1,2369,1000000,393,61,0,88,709,253,80,0,269,95,0,00000000000000000100000000000000010800000000000000,73084,380,875335,215458,264346,69710,235900,19254,350,706,0,448,1,1,2,0,0,0
+[ 35.09s] RX(orb.conscience) W (57196) wifi:Haven't to connect to a suitable AP now!
+[ 35.89s] ASYNC  (57999) hwj: 57121 115 62 115 107 2368 0 0 1 0 0 51 2076 4064 1 42 -1
+[ 35.98s] ASYNC I (58066) spykorbe: obs3,57120,156,2076,63488,118247,1000,317,11,0,0,0,0,0,13,0,0,0,0,0,0,0,0,0,0,11,0,0,0,0,0,14,340,0,3,128,419,17,0,0,4,0,0,0,0,285,0,1,2368,1000000,392,79,0,97,690,253,119,0,313,86,0,00000000000000000000000000008000000000000000000000,73698,388,1064498,259799,324315,83395,491793,19284,1046,660,0,448,1,0,1,2,0,0
+[ 36.09s] ASYNC W (58198) wifi:Haven't to connect to a suitable AP now!
+[ 36.89s] ASYNC I (58999) hwj: 58121 115 62 115 107 2350 0 0 1 0 0 98 1460 4064 1 42 -1
+[ 36.92s] ASYNC I (59000) spykorbe: obs3,58120,156,1460,63488,118247,1000,296,14,0,13,0,0,14,0,0,0,0,13,0,1,13,0,0,7,1,0,0,0,12,0,297,11,0,17,293,369,380,0,41,352,0,0,0,0,285,0,1,2350,1000000,392,110,0,124,657,315,151,0,242,121,0,00000002000200000000000000004000000000000000000000,43728,397,1276996,308527,387689,99041,673119,19336,1793,756,0,448,1,2,0,1,0,0
+[ 37.09s] ASYNC W (59200) wifi:Haven't to connect to a suitable AP now!
+[ 37.88s] ASYNC I (59988) lcd_bands: tearing effect: refresh 16630 us (blank 615 us); UI band 2971 us avg (188 us + 77 us/KB), 765 of 4001 held for the scan, 2 met it
+[ 37.91s] RX(orb.conscience)  (59998) spykorbe: obs3,59120,156,1441,63488,118247,1000,310,11,0,0,0,13,14,0,0,0,28,0,0,0,0,0,12,7,0,0,0,26,0,0,6,2,0,390,357,9,3,0,901,20,0,0,0,0,285,0,1,2361,1000000,391,143,0,136,616,331,155,0,154,199,0,00000000000200000100000000000004000000200000000000,40499,406,1478605,356929,451644,114772,673289,19370,2471,661,0,448,1,2,0,1,0,0
+[ 37.92s] RX(orb.conscience) I (59999) hwj: 59121 115 62 115 107 2369 0 0 1 0 0 110 1441 4064 1 42 -1
+[ 37.94s] RX(orb.conscience) @conscience {"steps":570,"self_skill":-0.144,"continuity":0.000,"initiative":1,"initiative_rate":0.18,"curiosity":0.880,"metacog":0.924,"mirror":0.532,"mirror_self":0.560,"mirror_other":0.028,"err_self":0.00020,"err_persist":0.00018,"quiet":2}
+[ 38.19s] RX(orb.conscience) W (60298) wifi:Haven't to connect to a suitable AP now!
+[ 38.91s] ASYNC  (60999) spykorbe: obs3,60120,156,1675,63488,118247,1000,306,12,0,0,0,0,14,13,0,0,0,13,0,2,0,0,0,7,10,0,0,0,11,0,299,19,0,4,389,436,17,0,6,403,0,0,0,0,285,0,1,2368,1000000,410,182,0,192,577,329,192,0,265,226,0,0000000000020000000000000000c000000000000000000000,32759,416,1697523,412721,527334,132627,673470,19416,3190,703,0,448,1,1,2,0,0,0
+[ 38.92s] ASYNC I (60999) hwj: 60121 115 62 115 107 2368 0 0 1 0 0 39 1675 4066 1 42 -1
+[ 39.19s] ASYNC W (61299) wifi:Haven't to connect to a suitable AP now!
+[ 39.89s] ASYNC I (61999) hwj: 61120 115 62 115 107 2369 0 0 1 0 0 81 1519 4066 1 42 -1
+[ 39.92s] ASYNC I (61999) spykorbe: obs3,61120,156,1519,63488,118247,1000,298,13,0,13,0,0,0,0,28,0,0,0,0,0,12,0,1,6,1,26,0,1,0,0,83,404,0,386,232,370,857,0,439,55,0,0,0,0,285,0,1,2369,1000000,371,262,0,246,565,392,184,0,212,296,0,00000000000000000000000000000000010800100000000000,43595,427,1935235,475578,609972,150907,673649,19461,3909,762,0,448,1,2,0,1,0,0
+[ 40.30s] ASYNC W (62400) wifi:Haven't to connect to a suitable AP now!
+[ 40.91s] RX(orb.conscience)  (63002) spykorbe: obs3,62123,156,3160,63488,118247,1000,314,11,12,0,0,13,0,0,0,0,14,0,0,10,0,0,12,3,1,0,0,13,0,0,420,15,0,431,263,11,11,0,467,21,0,0,0,0,285,0,1,2369,1000000,318,286,0,237,501,401,271,0,171,329,0,00000000000000000100000000040004000000000000000000,41368,437,2167780,532830,687331,168680,673890,19504,4655,672,0,448,1,0,1,2,0,0
+[ 40.92s] RX(orb.conscience) I (63003) hwj: 62125 115 62 115 107 2369 0 0 1 0 0 77 3160 4064 1 42 -1
+[ 40.94s] RX(orb.conscience) @conscience {"steps":600,"self_skill":0.043,"continuity":1.000,"initiative":1,"initiative_rate":0.17,"curiosity":0.847,"metacog":0.973,"mirror":0.574,"mirror_self":0.636,"mirror_other":0.062,"err_self":0.00013,"err_persist":0.00013,"quiet":2}
+[ 40.95s] RX(orb.conscience) /p3=13.4%
+[ 41.00s] RX(orb.conscience) I (63111) spykorbe: rhythm 10s: 100 steps, interval p50<=104ms p95<=104ms max=106ms, late(>150ms awake) 0, ring drops 0, input drops 0, core migrations 0
+[ 41.02s] RX(orb.conscience) I (63116) spykorbe: rls 10s (100 steps, lag1 170us/step, resets 0, block 229us/step): skill vs persistence lag1=+0.271 nlms=+0.135; since boot lag1=+0.212 nlms=+0.067
+[ 41.05s] RX(orb.conscience) I (63129) spykorbe: prof 10s (us, 100 steps, on core 1 100%; obs3 = build + copy to ring; cpu = cycles/240 when one core): obs3 min=9 p50<=32 p95>512 max=1102 over512=10 cpu=103us; gha min=44 p50<=64 p95<=88 max=370 over512=0 cpu=71us; rls min=144 p50<=176 p95>512 max=1245 over512=6 cpu=244us;
+[ 41.06s] RX(orb.conscience) I (63134) spykorbe: draw: 94 frames/10s shown, 94 drawn, render avg=48801us max=80415us scale=161098us/s smooth
+[ 41.08s] RX(orb.conscience) I (63165) spykorbe: draw parts us/frame: scene=23562 cloud=5723 (maths 1164) links=7440 anchors=1815 pulse=7169 bursts=207 faces=6886 (shape 20); px/frame=71716 (cloud 8378) centres/frame=785 dropped=0
+[ 41.09s] RX(orb.conscience) I (63154) spykorbe: axes 10s (GHA, 100 steps, 326us/step): a0 var=51% |W|=1.01 turn=32.9deg; a1 var=14% |W|=0.80 turn=20.5deg; a2 var=8% |W|=0.79 turn=18.8deg; a3 var=17% |W|=0.75 turn=25.3deg;
+[ 41.09s] RX(orb.conscience) I (63182) spykorbe: ui: 101 ticks/10s, interval avg=99996us max=136699us, scale 15950us/tick
+[ 41.30s] RX(orb.conscience) W (63400) wifi:Haven't to connect to a suitable AP now!
+[ 41.91s] ASYNC  (64000) spykorbe: obs3,63122,156,1939,63488,118247,1000,308,11,0,0,0,0,0,13,0,0,0,0,0,0,1,0,0,0,10,0,0,0,1,0,60,411,0,36,164,450,408,0,63,341,0,0,0,0,285,0,1,2369,1000000,332,297,0,254,469,346,276,0,329,403,0,00000000000000000000000000008000000000000000000000,41694,447,168723,46835,62197,15157,125,36,5391,784,0,448,1,1,2,0,0,0
+[ 41.92s] ASYNC I (64001) hwj: 63122 115 62 115 107 2369 0 0 1 0 0 71 1939 4064 1 42 -1
+[ 42.30s] ASYNC W (64401) wifi:Haven't to connect to a suitable AP now!
+[ 42.91s] ASYNC I (65006) hwj: 64128 115 62 115 107 2369 0 0 1 0 0 67 5280 4066 1 42 -1
+[ 42.92s] ASYNC I (65006) spykorbe: obs3,64126,156,5280,63488,118247,1000,300,13,12,13,0,0,0,0,14,0,0,0,0,9,12,0,1,1,2,12,0,0,0,0,384,58,0,393,120,365,401,0,62,11,0,0,0,0,285,0,1,2369,1000000,366,314,0,292,434,393,344,0,329,423,0,00000000000000000000000000040000010800000000000000,42215,457,397453,104236,137708,34166,378,76,6113,740,0,448,1,2,0,1,0,0
+[ 43.30s] ASYNC W (65402) wifi:Haven't to connect to a suitable AP now!
+[ 43.89s] RX(orb.conscience)  (66002) hwj: 65124 115 62 115 107 2369 0 0 1 0 0 67 1577 4066 1 42 -1
+[ 43.92s] RX(orb.conscience) I (66002) spykorbe: obs3,65123,156,1577,63488,118247,1000,317,10,0,0,0,0,0,0,0,0,14,13,0,1,0,0,0,1,0,0,0,12,10,0,316,40,0,7,104,18,37,0,447,443,0,0,0,0,285,0,1,2369,1000000,432,312,0,278,436,366,353,0,329,398,0,00000000000000000100000000004000000000000000000000,42495,467,624217,161230,216471,52854,541,117,539,737,0,448,1,0,1,2,0,0
+[ 43.94s] RX(orb.conscience) @conscience {"steps":631,"self_skill":0.228,"continuity":0.984,"initiative":1,"initiative_rate":0.16,"curiosity":0.852,"metacog":0.960,"mirror":0.644,"mirror_self":0.710,"mirror_other":0.066,"err_self":0.00008,"err_persist":0.00010,"quiet":0}
+[ 44.30s] RX(orb.conscience) W (66404) wifi:Haven't to connect to a suitable AP now!
+[ 44.81s] RX(orb.conscience) I (66903) spykorbe: faces wm skill vs persistence (gated, per face): +0.23 +0.10   .   +0.11 +0.31 +0.18 +0.13 -0.00 +0.15 +0.23   .   | pooled 9 moving: gated=+0.178 raw=+0.372 linear=-2.019 gate=0.27 step=100ms
+[ 44.81s] RX(orb.conscience) I (66915) spykorbe: world skill -0.00 +0.00 +0.00 +0.10 +0.00 +0.00 +0.00 +0.18 +0.00 +0.00 +0.00 surprise=0.13
+[ 44.83s] RX(orb.conscience) I (66924) spykorbe: conscience: self=+0.283 cont=0.980 init=1 curio=0.847 meta=0.941 mirror=+0.648
+[ 44.83s] RX(orb.conscience) I (66932) spykorbe: ram=118247 min=117859 block=63488 psram=2428240 stack=440
+[ 44.83s] RX(orb.conscience) I (66938) spykorbe: n=156 peak_us=8376 pulse=0
+[ 44.92s] ASYNC  (67006) spykorbe: obs3,66127,156,4548,63488,118247,1000,303,12,0,0,0,0,14,13,0,0,14,0,0,0,1,0,0,9,10,1,0,11,1,0,24,390,0,48,403,451,368,0,442,71,0,0,0,0,285,0,1,2369,1000000,421,317,0,303,414,337,383,0,359,427,0,00000000000200000000000000008000000000200000000000,40148,477,854651,217653,301032,72608,769,156,1237,707,0,448,1,1,2,0,0,0
+[ 44.92s] ASYNC I (67007) hwj: 66128 115 62 115 107 2368 0 0 1 0 0 87 4548 4065 1 42 -1
+[ 45.39s] ASYNC W (67503) wifi:Haven't to connect to a suitable AP now!
+[ 45.89s] ASYNC I (68004) hwj: 67126 115 62 115 107 2368 0 0 1 0 0 54 1696 4065 1 42 -1
+[ 46.00s] ASYNC I (68032) spykorbe: obs3,67125,156,1696,63488,118247,1000,308,12,0,0,0,13,14,0,0,0,0,13,0,2,0,0,11,9,2,0,0,0,10,0,333,17,0,437,430,364,14,0,69,445,0,0,0,0,285,0,1,2368,1000000,429,340,0,295,451,391,341,0,365,365,0,00000000000200000000000000004004000000000000000000,42928,486,1065678,268470,379881,91358,994,193,1873,704,0,448,1,2,0,1,0,0
+[ 46.39s] ASYNC W (68504) wifi:Haven't to connect to a suitable AP now!
+[ 46.89s] ASYNC I (69005) hwj: 68127 115 62 115 107 2369 0 0 1 0 0 80 1614 4064 1 42 -1
+[ 46.92s] RX(orb.status)  (69005) spykorbe: obs3,68126,156,1614,63488,118247,1000,304,12,0,0,0,0,14,0,14,0,14,0,0,0,0,0,0,9,0,12,0,13,3,0,5,44,0,9,426,20,396,0,65,337,0,0,0,0,285,0,1,2369,1000000,373,359,0,307,425,361,387,0,254,450,0,00000000000200000100000000000000000000100000000000,44411,497,1333044,331476,476380,114940,1186,241,2651,706,0,448,1,0,1,2,0,0
+[ 46.97s] RX(orb.status) @orb {"enabled":1,"governor":"normal","level":0,"cells":156,"force":0,"neurons":156,"switches":0,"sd":0,"sd_saves":0,"thresh":[12,24,150],"surprise":0.161,"block_kb":62,"int_kb":115,"temp_c":42,"temp_ok":1,"temp_age_ms":7,"batt_mv":4064,"batt_ok":1,"chg":10.0,"tx":0.0,"lag_ms":77,"temp_c":42.0,"batt_mv":4064,"motion":0},"skill":[-0.00,0.00,0.00,0.10,0.00,0.00,0.00,0.17,0.00,0.00,0.00],"rates":[0.000,0.000,0.000,0.000,0.014,0.000,0.014,0.000,0.014,0.000,0.000]}
+[ 47.41s] RX(orb.status) W (69506) wifi:Haven't to connect to a suitable AP now!
+[ 47.89s] RX(orb.status) I (69999) lcd_bands: tearing effect: refresh 16655 us (blank 617 us); UI band 2969 us avg (128 us + 80 us/KB), 937 of 5001 held for the scan, 3 met it
+[ 47.91s] RX(orb.status) I (70007) hwj: 69129 115 62 115 107 2369 0 0 1 0 0 92 1531 4064 1 42 -1
+[ 47.94s] RX(orb.status) I (70007) spykorbe: obs3,69128,156,1531,63488,118247,1000,306,11,12,13,0,0,0,13,14,0,0,0,0,10,11,0,1,4,10,11,0,0,0,0,418,408,0,382,295,441,432,0,17,38,0,0,0,0,285,0,1,2368,1000000,352,351,0,323,469,356,392,0,296,495,0,00000000000000000000000000048000010800000000000000,44249,507,1581750,389154,558167,136604,1400,284,3350,565,0,448,1,1,2,0,0,0
