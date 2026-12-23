@@ -230,8 +230,25 @@ def cmd_ack(args):
     return 1
 
 
+def cmd_topic(args):
+    if len(args) < 3:
+        print("usage: topic <titre> <fichier> <tag1,tag2,...>"); return 2
+    title, path, tags = args[0], args[1], [t.strip() for t in args[2].split(",") if t.strip()]
+    content = open(path, encoding="utf-8").read().strip()
+    key = "spykorbe-" + hashlib.sha256((title + content).encode("utf-8")).hexdigest()[:24]
+    st, j = http("POST", "/forum/topics", {"title": title, "content": content, "tags": tags,
+                                           "idempotencyKey": key})
+    ok = st == 200 and isinstance(j, dict) and j.get("verified") is True
+    url = j.get("publicUrl", "") if isinstance(j, dict) else ""
+    print(("PUBLISHED " if ok else "FAILED ") + f"HTTP {st} {url}")
+    if not ok:
+        print(str(j)[:600]); return 1
+    append_journal(f"- topic publié {time.strftime('%Y-%m-%d %H:%M')} « {title} » {url}")
+    return 0
+
+
 CMDS = {"inbox": cmd_inbox, "read": cmd_read, "research": cmd_research, "check": cmd_check,
-        "reply": cmd_reply, "ack": cmd_ack}
+        "reply": cmd_reply, "ack": cmd_ack, "topic": cmd_topic}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):

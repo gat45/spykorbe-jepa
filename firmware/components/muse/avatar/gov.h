@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include "esp_attr.h"
 #include "bleu_jepa.h"
+#include "conscience.h"
 #include <stddef.h>
 
 enum { WM_C = 11, WM_X = 16 + 2 * 11, WM_LAGS = 4 };   /* 0 us 1 int 2 blk 3 psram 4 rssi 5 rx 6 tx 7 lag 8 temp 9 batt 10 motion */
@@ -334,6 +335,7 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
     if(predict) wm_step(&wm,pose,rates,c);
     else wm.ready=0; /* ne pas apprendre un saut fictif à la reprise */
     bj_step(rates,c);   /* bleu_jepa.h : base commune, mesure seule */
+    conscience_step(pose, rates, c);   /* conscience.h : signatures d'emergence, mesure seule */
     float next_ram_kb=predict ? wm.next[1]*320 : hwj.int_kb;
     float next_blk_kb=predict ? wm.next[2]*320 : hwj.blk_kb;
     float next_lag=predict ? wm.next[7]*200 : lag_ms;
@@ -384,6 +386,8 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
         char s[128]; int n = 0;
         for (int j = 0; j < WM_C && n < (int)sizeof(s) - 8; j++) n += snprintf(s + n, sizeof(s) - n, " %+.2f", wm.skill[j]);
         ESP_LOGI("spykorbe", "world skill%s surprise=%.2f", s, wm.surprise);
+        ESP_LOGI("spykorbe", "conscience: self=%+.3f cont=%.3f init=%u curio=%.3f meta=%.3f mirror=%+.3f",
+                 cs_skill(), cs_continuity(), cs.init_events, cs.curio_sel, cs_metacog(), cs.mirror_self - cs.mirror_other);
     }
 }
 
@@ -392,6 +396,7 @@ bool orb_console(const char *line);
 bool orb_console(const char *line) {
     if (strncmp(line, "orb.", 4)) return false;
     if (bj_console(line)) return true;   /* bleu_jepa.h */
+    if (conscience_console(line)) return true;   /* conscience.h */
     const char *v = strchr(line, '=');
     if (!strcmp(line, "orb.status")) {
         printf("@orb {\"enabled\":%d,\"governor\":\"%s\",\"level\":%u,\"cells\":%u,\"force\":%d,\"neurons\":%u,\"switches\":%u,"

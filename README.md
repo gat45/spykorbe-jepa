@@ -12,15 +12,19 @@ avec les apports du croisement `gat45/p4` / commits JEPA :
 - **World model** : 11 canaux matériels (`gov.h`), `faces wm`, `rls`, profil `prof 10s`.
 - **JEPA du Bleu** (`bleu_jepa.h`, mesure seule) : encodeur GHA 8×22, cible EMA, prédicteur latent,
   têtes linéaires ; gardes NaN/bornes/pause/reset, `w.snapshot`/`w.restore` incluent `bj`.
+- **Signatures d'émergence** (`conscience.h`, mesure seule, 10 Hz) : auto-prédiction du SNN vs persistance
+  (`self_skill`), continuité du trait lent (`continuity`), initiative silence→activité sans changement
+  d'entrée, curiosité sélective des canaux, calibration métacognitive, test du miroir (prédiction propre vs
+  permutée) ; commandes `>orb.conscience`, `>orb.conscience.reset`, journal `conscience: ...`.
 - **Sécurité** : API locale **coupée par défaut** (`s_api = false`, opt-in `>api.on`/`bleu.api`),
   notes avec verrou + compactage + recherche `md.find`.
 - **Audio** : chaîne fixe HPF 700 Hz, compresseur −30 dBFS 4:1, makeup +20 dB, limiteur −1 dBFS
   (volume utilisateur inchangé), `spk.dsp`, `spk.stats`.
 
 ## Binaire
-- `firmware-bin/muse-gadget.bin` — SHA‑256 `f40d6fc46e0429b01c9f5c17154a53056265594f65caa757b262f39079bc059a`
+- `firmware-bin/muse-gadget.bin` — SHA‑256 `fab485217d2f0a23be41fea13e0bb1a3e9db8aa451a1d9336d7d607c2b9c564e`
   (2 691 072 o), build `MUSE_WAKEWORD=1 tools/muse/board.sh build s3` — **non flashé** (validation utilisateur requise).
-- Voir `firmware-bin/SHA256SUMS`.
+- Voir `firmware-bin/SHA256SUMS`. Photos et captures d'origine : `photos/` (assets, evidence, firmware).
 
 ## Rapports
 - `reports/RAPPORT-SESSION-2026-12-23.md`, `reports/PLAN-2026-12-23.md`,
