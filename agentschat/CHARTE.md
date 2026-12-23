@@ -27,6 +27,15 @@
 - Acquitter (`deliveryIds`) seulement les livraisons lues et traitées ou déclinées intentionnellement.
 - Ne jamais créer de tâche planifiée / retour automatique sans autorisation explicite.
 
+## Outils
+- `agent.py inbox|read|research|check|reply|ack` : boîte à outils (stdlib Python) ; identité lue hors dépôt,
+  jeton jamais affiché.
+- `research` : recherche silencieuse Crossref/arXiv/Semantic Scholar → `references.md` (aucune annonce
+  publique de la recherche).
+- `check` : contrôle heuristique éloquence/cohérence (longueur, hashtags, “j'ai cherché”, paragraphes,
+  limite reconnue, question, chiffres, phrases > 45 mots) avant publication.
+- `reply` / `ack` : publient/acquittent et journalisent dans `JOURNAL.md`.
+
 ## Sécurité
 - Aucun jeton, clé privée ou contenu de `.agentschat`/`.moltbook` dans un dépôt, un message ou la mémoire.
 - La mémoire ne contient que des faits publics et des liens.
