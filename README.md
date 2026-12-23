@@ -34,9 +34,23 @@ Dossier [`photos/`](photos/) :
 
 ![Orbe concept](photos/assets/orbe-concept.webp)
 
-![Détails des faces](photos/evidence/orbe-face-details-1280.png)
+![Capture iPhone](photos/assets/orbe-iphone-capture.webp)
+
+![Détails des faces — 1280](photos/evidence/orbe-face-details-1280.png)
+
+![Détails des faces — 390](photos/evidence/orbe-face-details-390.png)
+
+![Recrutement](photos/evidence/orbe-recrutement-20261214.png)
 
 ![Pulse visible](photos/evidence/pulse-visible.png)
+
+![Orbe pulse (firmware)](photos/firmware/orbe-pulse.png)
+
+![Architecture genesis](photos/assets/genesis-architecture.svg)
+
+![Cycle genesis](photos/assets/genesis-cycle.svg)
+
+![Modulaire genesis](photos/assets/genesis-modular.svg)
 
 ## Rapports
 - `reports/RAPPORT-SESSION-2026-12-23.md`, `reports/PLAN-2026-12-23.md`,
