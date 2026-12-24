@@ -1,0 +1,36 @@
+# Issue #16 — « divergence des canaux » : ce que c'était vraiment, et la correction intégrée
+
+Date : 25/12/2026. Réponse au rapport `convergence-poids-2026-12-24` (issue #16). Aucun poids écrit sur COM7 ; COM7 n'a pas été touché. Variante testée sur COM6 uniquement.
+
+## 1. Le P0 « face8 = −4 293 → −1 220 419 » n'est pas une divergence des entrées
+
+Les nombres `face*=…` affichés par `bleu.latent` (section `canaux:`) ne sont **pas** les entrées normalisées `x[j]` : c'est le gain par canal `1 − eh[j] / min(ep[j], em[j])` (erreur de la tête comparée à la meilleure référence naïve). Pour un canal **constant ou quasi constant** (face8, mouvement, canaux Muse à zéro), `min(ep, em)` tend vers ~0 et le ratio `eh / r` dérive sans borne : d'où −4 293 puis −1 220 419, une valeur qui « explose » à l'affichage sans qu'aucune entrée ne sorte de [−4, +4].
+
+Preuve dans le code (`bleu_jepa.h`, déjà présent en 725eea3) :
+```c
+x[j] = d / sqrtf(a->var[j] + 1e-4f);
+x[j] = x[j] > 4 ? 4 : x[j] < -4 ? -4 : x[j];   /* |x| <= 4 */
+```
+Une entrée normalisée ne peut donc jamais valoir 10^6. Le vrai bug est le **ratio affiché pour un canal constant** (corrigé par Claude dans `8d9e5db` : afficher `constant`). Les autres constats du rapport restent valables (variance effondrée sur z2…z7, P qui dérive, H concentrée, canaux morts, stats runtime remises à zéro au boot) ; la persistance `mu/var` est bien dans `BleuJepaAcquis` avec les poids, mais le rejeu d'un instantané de 30 min explique le recul des compteurs (n 135 596 → 131 947).
+
+## 2. Correction intégrée dans `spykorbe-jepa`
+
+Dans `components/muse/avatar/bleu_jepa.h` (copie 1.75C **et** variante S3-18) :
+- **Affichage** : `canaux:` affiche `constant` quand `min(ep, em) < 1e-3` ; tout gain est borné à ±99 (plus de −1 220 419).
+- **Plancher de variance** : `varj = max(var, 1e-6)` avant le z-score, et `var` re-planchée après mise à jour ; le clip ±4 est conservé.
+- **Décorrélation douce du latent** (terme covariance VICReg, petit pas `2e-4`, repris de `8d9e5db`) : chaque ligne de `E` s'écarte des axes corrélés quand `hist > 200`, sans casser l'ordre de Sanger.
+- **Métriques de l'issue 16** ajoutées à `bleu.latent` : `rang_effectif`, `part_z0`, `correlation_max(z_i,z_j)`, `ecart_E_Et` (calculés sur la covariance **centrée** `zc`).
+
+Non repris du rapport (non mesuré ou risqué) : borne spectrale de `P` (SVD en C), suppression de `H`, élagage des colonnes mortes, STDP/MoE — à faire un par un avec ablation témoin.
+
+## 3. Builds et vérification
+- 1.75C : `a6a2b52e2cef7d7f90f09ff61684842bb61bed5698e37f8a0efe4c3a0604937f` (3 018 752 o) — **non flashé sur COM7**.
+- Variante COM6 : `135e87535a0975c07524c3f26e1cb0e256705c8f5ec9e39673713db98905cd36` — flashée sur **COM6**, `experts.bin` reflashé à `0xC30000`.
+- COM6 : `orb.jepa=reset` puis `orb.jepa` → `n=53 gain=+0.129 gain_tetes=+0.129 p_skill=+0.307 err_latente=0.0146 err_latente_persist=0.0210 zvar=0.004,0.014,0.020,0.001,0.003,0.004,0.015,0.002` ; `>pack` 4 fichiers `crc=ok`.
+- La variante n'a pas `bleu.latent` (copie plus ancienne) ; la fonction corrigée est compilée dans le 1.75C public et la variante.
+
+## 4. Ce que dit la littérature, appliqué / pas appliqué
+- DreamerV3 (symlog) : borne les entrées — déjà ±4 ici ; ajout du plancher de variance.
+- VICReg / Barlow Twins : terme covariance intégré (décorrélation douce) ; le terme variance (hinge γ) reste à tester, car forcer la variance sur des canaux constants fabrique du bruit.
+- BYOL / I-JEPA : cible EMA et perte latente ; métrique `ecart_E_Et` désormais exposée.
+- Jacob et al. (quantification) / Switch (MoE équilibré) / STDP trois-facteurs : après les étapes 1–2, avec ablation témoin.

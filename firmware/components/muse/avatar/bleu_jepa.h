@@ -33,7 +33,7 @@ typedef struct {
     BleuJepaAcquis a;
     float xp[BJ_X], xpp[BJ_X], zp[BJ_Z];
     float eh[BJ_X], ep[BJ_X], em[BJ_X];   /* erreurs quadratiques lissées par canal : tête, persistance, moyenne */
-    float zvar[BJ_Z], zm[BJ_Z], e_lat, e_lat_p, surprise;   /* zm : moyenne lente ; zvar : variance centrée ; e_lat_p : persistance latente */
+    float zvar[BJ_Z], zm[BJ_Z], zc[BJ_Z][BJ_Z], e_lat, e_lat_p, surprise;   /* zm/zc : moyenne et covariance centrées (issues 16) ; e_lat_p : persistance latente */
     unsigned hist;   /* pas consécutifs depuis le démarrage ou la reprise */
     unsigned n_boot;
 } BleuJepa;
@@ -83,9 +83,11 @@ static void bj_step(const float rates[11], const float hw[11]) {
         if (!a->n) { a->mu[j] = v; a->var[j] = 1e-2f; }
         /* normaliser avec la moyenne d'AVANT ce pas : la référence « moyenne » ne voit pas la valeur à prédire */
         float d = v - a->mu[j];
-        x[j] = d / sqrtf(a->var[j] + 1e-4f);
-        x[j] = x[j] > 4 ? 4 : x[j] < -4 ? -4 : x[j];
+        float varj = a->var[j] > 1e-6f ? a->var[j] : 1e-6f;   /* plancher : un canal constant ne divise jamais par ~0 */
+        x[j] = d / sqrtf(varj + 1e-4f);
+        x[j] = x[j] > 4 ? 4 : x[j] < -4 ? -4 : x[j];   /* z-score borne : |x| <= 4, jamais 1e6 */
         a->mu[j] += .01f * d; a->var[j] += .01f * (d * d - a->var[j]);
+        if (a->var[j] < 1e-6f) a->var[j] = 1e-6f;
     }
     if (!a->n) {   /* départ : E = base orthonormée déterministe (rang 8), cible = copie */
         for (int i = 0; i < BJ_Z; i++) {   /* vecteurs pseudo-aléatoires fixes (hash entier, sans libm) */
@@ -134,6 +136,20 @@ static void bj_step(const float rates[11], const float hw[11]) {
         float dz = z[i] - bj.zm[i];
         bj.zvar[i] += .01f * (dz * dz - bj.zvar[i]);   /* variance centrée, pas second moment */
         bj.zm[i] += .01f * dz;
+    }
+    for (int i = 0; i < BJ_Z; i++) for (int k = 0; k <= i; k++) {
+        float c = (z[i] - bj.zm[i]) * (z[k] - bj.zm[k]); bj.zc[i][k] += .005f * (c - bj.zc[i][k]); bj.zc[k][i] = bj.zc[i][k];
+    }
+    /* Décorrélation douce du latent (covariance VICReg, petit pas), seulement quand la covariance est estimée.
+       Les axes corrélés s'écartent sans casser l'ordre de Sanger ni les normes des lignes de E. */
+    if (bj.hist > 200) {
+        static EXT_RAM_BSS_ATTR float dE[BJ_Z][BJ_X];
+        memset(dE, 0, sizeof dE);
+        for (int i = 0; i < BJ_Z; i++) for (int k = 0; k < BJ_Z; k++) if (k != i) {
+            float r = bj.zc[i][k] / sqrtf(fmaxf(bj.zc[i][i] * bj.zc[k][k], 1e-9f));
+            for (int j = 0; j < BJ_X; j++) dE[i][j] -= 2e-4f * r * a->E[k][j];
+        }
+        for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) a->E[i][j] += dE[i][j];
     }
     for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) a->Et[i][j] += .01f * (a->E[i][j] - a->Et[i][j]);
     memcpy(bj.xpp, bj.xp, sizeof bj.xp); memcpy(bj.zp, z, sizeof z); memcpy(bj.xp, x, sizeof x);
@@ -191,10 +207,22 @@ int bleu_latent_texte(char *o, size_t cap) {
     k += snprintf(o + k, cap - k, " canaux:");
     for (int j = 0; j < BJ_X && k < (int)cap - 40; j++) {
         float r = fminf(bj.ep[j], bj.em[j]);
-        k += snprintf(o + k, cap - k, " %s=%+.2f", BJ_NOM[j], r > 1e-9f ? 1 - bj.eh[j] / r : 0.f);
+        if (r < 1e-3f) k += snprintf(o + k, cap - k, " %s=constant", BJ_NOM[j]);   /* persistance quasi parfaite : pas de ratio */
+        else { float sk = 1 - bj.eh[j] / r; sk = sk > 99 ? 99 : sk < -99 ? -99 : sk;
+               k += snprintf(o + k, cap - k, " %s=%+.2f", BJ_NOM[j], sk); }
     }
     float pn = 0; for (int i = 0; i < BJ_Z; i++) for (int j = 0; j <= BJ_Z; j++) pn += bj.a.P[i][j] * bj.a.P[i][j];
     k += snprintf(o + k, cap - k, " norme_predicteur=%.3f", sqrtf(pn));
+    /* issue 16 : rang effectif (Σλ)²/Σλ² sur la covariance centrée, part du 1er axe, corrélation max, écart E/Et */
+    float tr = 0, tr2 = 0, cmax = 0, d = 0, ne = 0; int ci = 0, ck = 0;
+    for (int i = 0; i < BJ_Z; i++) { tr += bj.zc[i][i]; for (int j = 0; j < BJ_Z; j++) tr2 += bj.zc[i][j] * bj.zc[i][j]; }
+    for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < i; j++) {
+        float r = bj.zc[i][j] / sqrtf(fmaxf(bj.zc[i][i] * bj.zc[j][j], 1e-12f));
+        if (fabsf(r) > fabsf(cmax)) { cmax = r; ci = i; ck = j; }
+    }
+    for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) { float e = bj.a.E[i][j] - bj.a.Et[i][j]; d += e * e; ne += bj.a.E[i][j] * bj.a.E[i][j]; }
+    k += snprintf(o + k, cap - k, " rang_effectif=%.2f/8 part_z0=%.0f%% correlation_max=%+.2f(z%d,z%d) ecart_E_Et=%.4f",
+                  tr2 > 1e-12f ? tr * tr / tr2 : 0.f, tr > 1e-12f ? 100 * bj.zc[0][0] / tr : 0.f, cmax, ci, ck, ne > 0 ? sqrtf(d / ne) : 0.f);
     return k;
 }
 /* Côté journal (tâche à pile interne, seule à écrire la flash) : voir main/journal.c. */
