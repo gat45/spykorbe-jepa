@@ -37,8 +37,7 @@ class Parle(torch.nn.Module):
         self.b = torch.nn.Parameter(torch.zeros(V))
         self.U = torch.nn.Parameter(torch.randn(D, rang, generator=torch.Generator().manual_seed(1234)) * .01)
         self.W = torch.nn.Parameter(torch.zeros(rang, V))
-        self.C = torch.nn.Parameter(torch.randn(ctx_dim, rc, generator=torch.Generator().manual_seed(5678)) * .02)
-        self.Wc = torch.nn.Parameter(torch.zeros(rc, V))
+        self.Wctx = torch.nn.Parameter(torch.zeros(ctx_dim, V))
     def ln(self, x, g, b): return (x - x.mean(-1, keepdim=True)) * torch.rsqrt(x.var(-1, unbiased=False, keepdim=True) + 1e-5) * g + b
     def features(self, ids):
         p = self.p; B, n = ids.shape; x = p['wte'][ids] + p['wpe'][:n]
@@ -56,7 +55,7 @@ class Parle(torch.nn.Module):
         feat = self.features(ids)
         logits = feat @ self.p['wte'].T + self.b + (feat @ self.U) @ self.W
         if ctx is not None:
-            logits = logits + ((ctx @ self.C) @ self.Wc)[:, None, :]
+            logits = logits + (ctx @ self.Wctx)[:, None, :]
         return logits
 
 def lot(seqs):
@@ -75,17 +74,18 @@ def bits(m, seqs, ctxs=None):
         n += (y >= 0).sum().item()
     return s / max(1, n) / math.log(2)
 
-def etat_texte(t, groupe):
+def etat_texte(t, groupe, cat=''):
+    """État 22 dims DÉTERMINISTE dérivé de la catégorie et du texte (DÉMONSTRATEUR du format).
+    Sur carte : 8 dims = latent JEPA (bleu_jepa), 11 = taux des faces SNN, 3 = surprise, skill, potentiel.
+    À remplacer par les mesures réelles (logs carte) quand elles seront collectées."""
+    import hashlib
     low = t.lower(); words = low.replace('\n', ' ').split(); L = max(1, len(t))
     q = low.count('?') / max(1, low.count('?') + low.count('.') + low.count('!')) if any(c in low for c in '?!.') else 0
     ex = min(1., low.count('!') / max(1, len(words)) * 8)
     wl = min(1., sum(len(w) for w in words) / max(1, len(words)) / 8)
-    face = np.zeros(11)
-    for ch in t:
-        if ch.isalpha(): face[ord(ch.lower()) % 11] += 1
-    face = face / max(1., face.sum())
-    j = np.array([math.sin(1.7 * len(words)), math.cos(.9 * q * 7), math.sin(ex * 2.1), math.cos(wl * 5),
-                  math.sin((groupe == 'dialogue') * 1.3), math.cos(q * 9 + ex), math.sin(len(words) * .31), math.cos(len(t) * .037)], dtype=np.float32)
+    h = hashlib.md5((cat or groupe).encode('utf-8')).digest()
+    j = np.array([((h[k] / 255.0) * 2 - 1) for k in range(8)], dtype=np.float32)
+    face = np.array([(h[8 + (k % 8)] / 255.0) for k in range(11)], dtype=np.float32); face = face / max(1e-6, face.sum())
     return np.concatenate([j, face.astype(np.float32), [min(1., len(words) / 40), 0.5, min(1., len(t) / 400)]]).astype(np.float32)
 
 def chunks(t, tok, T=48):
@@ -95,38 +95,41 @@ def chunks(t, tok, T=48):
     return [ids[i:i + T + 1] for i in range(0, len(ids) - 1, T) if len(ids[i:i + T + 1]) > 3]
 
 def corpus():
-    """Texte français : savoir (philo/éloquence/biais/paradoxes/raisonnement), références définies, dialogues, répliques."""
-    out = []   # (texte, groupe)
+    """Texte français : savoir (philo/éloquence/biais/paradoxes/raisonnement), références définies, dialogues, répliques.
+    Chaque entrée = (texte, groupe, item_id, catégorie) ; le split se fait par item_id (pas de fuite entre paraphrases)."""
+    out = []
     H = json.loads((HERE / 'savoir_philo.json').read_text(encoding='utf-8'))
-    for x in H:
-        out.append((f"Question : qu'est-ce que {x['terme']} ?\nRéponse : {x['categorie']} — {x['terme']} : {x['definition']} Exemple : {x['exemple']} Usage : {x['usage']}", 'savoir'))
-        out.append((f"Question : comment utiliser {x['terme']} ?\nRéponse : {x['usage']} Exemple : {x['exemple']}", 'savoir'))
-    # références comiques/musique définies par le propriétaire
+    for i, x in enumerate(H):
+        item = f"savoir:{i}"
+        # même question, deux registres conditionnés par l'état (8 dims JEPA factices encodent le registre)
+        for reg, rtxt in (('bleu', f"Réponse : {x['terme']} ? Facile : {x['definition']} Exemple : {x['exemple']}. Et pour t'en servir : {x['usage']}"),
+                          ('spykorbe', f"Réponse : {x['categorie']} — {x['terme']} : {x['definition']} Exemple : {x['exemple']} Usage : {x['usage']}")):
+            cat = f"{x['categorie']}|{reg}"
+            out.append((f"Question : {x['terme']}\n{rtxt}", 'savoir', item, cat))
     try:
         src = (FW / 'main/refs_annees.h').read_text(encoding='utf-8')
         pat = re.compile(r'\{(\d+),\s*(\d+),\s*AIG_(\w+),\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"\}')
-        for g, d, hum, fait, vanne in pat.findall(src):
+        for i, (g, d, hum, fait, vanne) in enumerate(pat.findall(src)):
             fam = ('comiques' if g == '0' else 'musique') + ' ' + ('2000' if d == '0' else d)
-            out.append((f"Question : une référence {fam} ?\nRéponse : {fait} {vanne}", 'refs'))
-            out.append((f"Référence {fam} ({hum.lower()}) : {fait}\nVanne : {vanne}", 'refs'))
+            item = f"ref:{i}"; cat = f"ref-{fam}"
+            out.append((f"Question : une référence {fam} ?\nRéponse : {fait} {vanne}", 'refs', item, cat))
+            out.append((f"Référence {fam} ({hum.lower()}) : {fait}\nVanne : {vanne}", 'refs', item, cat))
     except Exception as ex:
         print('refs non lues:', ex, flush=True)
-    # répliques des deux registres (style)
     try:
         for fn in ('main/repertoire.h', 'main/persona.h'):
             src = (FW / fn).read_text(encoding='utf-8')
-            for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', src):
+            for i, m in enumerate(re.finditer(r'"((?:[^"\\]|\\.)*)"', src)):
                 t = m.group(1).replace('\\"', '"').replace("\\'", "'")
                 if len(t) >= 28 and ' ' in t and '%' not in t and '{' not in t:
-                    out.append(('Réplique : ' + t, 'style'))
+                    out.append(('Réplique : ' + t, 'style', f"style:{fn}:{i}", 'style'))
     except Exception as ex:
         print('répliques non lues:', ex, flush=True)
-    # dialogues CATIE (apprendre à parler)
     try:
         sys.path.insert(0, str(R.P4))
         import corpus_dialogue as cd
         dial, _ = cd.load_dialogues()
-        for t in dial: out.append((t, 'dialogue'))
+        for i, t in enumerate(dial): out.append((t, 'dialogue', f"dialogue:{i}", 'dialogue'))
     except Exception as ex:
         print('dialogues CATIE indisponibles:', ex, flush=True)
     return out
@@ -145,22 +148,24 @@ def main():
     tok = bpe.load(te.TOKENIZER)
     base = R.M(P, E, meta['HD']).q8()
     m = Parle(base.p, meta['HD'], rang=a.rang)
-    print('socle Q8', sum(v.numel() for v in m.p.values()), 'figés +', sum(x.numel() for x in (m.U, m.W, m.b, m.C, m.Wc)), 'adaptateur', flush=True)
+    print('socle Q8', sum(v.numel() for v in m.p.values()), 'figés +', sum(x.numel() for x in (m.U, m.W, m.b, m.Wctx)), 'adaptateur', flush=True)
     data = corpus()
     rnd = random.Random(7)
     by = {}
-    for t, g in data: by.setdefault(g, []).append(t)
-    tr, tests_by = [], {}
+    for t, g, item, cat in data: by.setdefault(g, []).append((t, item, cat))
+    tr, tests_by, n_items = [], {}, {}
     for g, arr in by.items():
-        idx = list(range(len(arr))); rnd.shuffle(idx); nt = max(12, len(arr) // 6)
-        te_l = [arr[i] for i in idx[:nt]]; tr_t = [arr[i] for i in idx[nt:]]
+        items = sorted(set(x[1] for x in arr)); rnd.shuffle(items); nt = max(6, len(items) // 6)
+        te_items = set(items[:nt]); n_items[g] = (len(items), len(te_items))
         tests_by[g] = []
-        for t in te_l:
+        for t, item, cat in arr:
             cs = chunks(t, tok)
-            tests_by[g] += [(c, etat_texte(t, g)) for c in cs][:max(1, min(4, a.eval // max(1, len(by))))]
-        for t in tr_t:
-            for c in chunks(t, tok): tr.append((c, etat_texte(t, g), g))
-    print('groupes:', {g: len(v) for g, v in by.items()}, 'séquences train', len(tr), 'test', {g: len(v) for g, v in tests_by.items()}, flush=True)
+            if item in te_items:
+                tests_by[g] += [(c, etat_texte(t, g, cat)) for c in cs]
+            else:
+                for c in cs: tr.append((c, etat_texte(t, g, cat), g))
+        tests_by[g] = tests_by[g][:a.eval]
+    print('items (total/test):', n_items, 'séquences train', len(tr), 'test', {g: len(v) for g, v in tests_by.items()}, flush=True)
     # équilibre : un peu de chaque groupe à chaque pas
     pools = {}
     for c, e, g in tr: pools.setdefault(g, []).append((c, e))
@@ -180,8 +185,8 @@ def main():
             r['savoir_ctx_permute'] = bits(m, [x[0] for x in tests_by['savoir']], sh)
         return r
     r0 = eval_all('avant'); print('avant', {k: round(v, 3) for k, v in r0.items()}, flush=True)
-    if a.ctx == 'off': m.C.requires_grad_(False); m.Wc.requires_grad_(False)
-    params = [x for x in (m.b, m.U, m.W, m.C, m.Wc) if x.requires_grad]
+    if a.ctx == 'off': m.Wctx.requires_grad_(False)
+    params = [x for x in (m.b, m.U, m.W, m.Wctx) if x.requires_grad]
     opt = torch.optim.AdamW(params, lr=a.lr, weight_decay=.01)
     t0 = time.time()
     for pas in range(a.pas + 1):
@@ -196,10 +201,10 @@ def main():
         loss = F.cross_entropy(l.transpose(1, 2), y, ignore_index=-100)
         opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_(params, 1.0); opt.step()
     res = {'graine': a.graine, 'pas': a.pas, 'lr': a.lr, 'rang': a.rang, 'ctx': a.ctx, 'groupes': {g: len(v) for g, v in by.items()},
-           'avant': {k: round(v, 4) for k, v in r0.items()}, 'historique': hist, 'secondes': round(time.time() - t0, 1)}
+           'avant': {k: round(v, 4) for k, v in r0.items()}, 'items': n_items, 'norme_Wctx': round(float(m.Wctx.detach().norm()), 4), 'historique': hist, 'secondes': round(time.time() - t0, 1)}
     if a.sortie: a.sortie.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding='utf-8')
     if a.poids:
-        np.savez(a.poids, b=m.b.detach().numpy(), U=m.U.detach().numpy(), W=m.W.detach().numpy(), C=m.C.detach().numpy(), Wc=m.Wc.detach().numpy())
+        np.savez(a.poids, b=m.b.detach().numpy(), U=m.U.detach().numpy(), W=m.W.detach().numpy(), Wctx=m.Wctx.detach().numpy())
     print('fini', res['secondes'], 's', flush=True)
 
 if __name__ == '__main__': main()

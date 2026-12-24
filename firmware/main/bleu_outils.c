@@ -26,6 +26,7 @@ extern void bleu_persona_set(int p);
 extern const char *bleu_phrase_libre(unsigned reg);
 extern void bleu_gout_info(unsigned *dites, unsigned *reactions);
 extern void bleu_jepa_read(float *skill, float *surprise, int *ready);
+extern void bleu_jepa_latent(float *z);
 extern void orb_persona_raw(float rates[11], float *face_surp, float *wm_surp, float lat[4]);
 extern int orb_monde_lit(float gain[11]);
 extern void bleu_ecoute_info(char *dem, size_t cap, unsigned *ex, unsigned *entendues, unsigned *comprises, const char **derniere, unsigned *de_muse);
@@ -183,6 +184,7 @@ static void jepa(cJSON *p, bool tout)
     float sk = 0, su = 0; int pret = 0; bleu_jepa_read(&sk, &su, &pret);
     cJSON_AddBoolToObject(p, "actif", s.jepa); cJSON_AddBoolToObject(p, "mesure_etablie", pret != 0);
     nombre(p, "gain_pourcent", sk * 100, .1f); nombre(p, "surprise", su, .001f); cJSON_AddNumberToObject(p, "pas_appris", s.pas);
+    { float z[8]; bleu_jepa_latent(z); cJSON *la = cJSON_AddArrayToObject(p, "latent"); for (int i = 0; la && i < 8; i++) cJSON_AddItemToArray(la, cJSON_CreateNumber(roundf(z[i] * 1000) / 1000.0)); }
     if (!tout || !s.n_hist) return;
     cJSON *a = cJSON_AddArrayToObject(p, "gain_pourcent_par_minute");
     for (int i = s.n_hist > 60 ? s.n_hist - 60 : 0; i < s.n_hist; i += 6) cJSON_AddItemToArray(a, cJSON_CreateNumber(s.hist[i] / 10.));

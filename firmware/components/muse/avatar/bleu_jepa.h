@@ -146,6 +146,8 @@ void bleu_jepa_read(float *skill, float *surprise, int *ready) {
     *surprise = bj.surprise; *ready = atomic_load(&bj_on) && bj.hist > 300;
 }
 /* Côté journal (tâche à pile interne, seule à écrire la flash) : voir main/journal.c. */
+/* Latent JEPA courant (8 dims) pour l'adaptateur d'etat LLM / les logs ; lecture seule. */
+void bleu_jepa_latent(float *z) { for (int i = 0; i < BJ_Z; i++) z[i] = isfinite(bj.zp[i]) ? bj.zp[i] : 0.f; }
 size_t bleu_jepa_size(void) { return sizeof(BleuJepaAcquis); }
 void *bleu_jepa_buffer(void) { return &bj_buf; }
 bool bleu_jepa_ask(void) { int z = 0; return bj.n_boot > 600 && atomic_compare_exchange_strong(&bj_xchg, &z, 1); }

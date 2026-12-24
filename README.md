@@ -59,7 +59,7 @@ avec les apports du croisement `gat45/p4` / commits JEPA :
   (volume utilisateur inchangÃ©), `spk.dsp`, `spk.stats`.
 
 ## Binaire
-- `firmware-bin/muse-gadget.bin` â€” SHAâ€‘256 `28b989c705e19b6ffe81d5f2489be453f26f2facb4bb64d094abf5162d2c92a5`
+- `firmware-bin/muse-gadget.bin` â€” SHAâ€‘256 `6d1d5e8530155cee832535f098e8e0f2fac13e27df51331b5b10f9371c951cfc`
   (2 953 216 o), build `MUSE_WAKEWORD=1 tools/muse/board.sh build s3` sur la source copiÃ©e de `spykorbe`
   (commit `c6a0a2a`, `s_api=false` dans cette copie) â€” **non flashÃ©** (validation utilisateur requise).
 - `firmware/` : source complÃ¨te (dont `components/picotts`, `main/llm`, `voix.c/h`, `repertoire.h`,
