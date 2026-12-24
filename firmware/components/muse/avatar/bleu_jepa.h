@@ -179,6 +179,17 @@ static bool bj_console(const char *line) {
            atomic_load(&bj_on), bj.a.n, bj.n_boot, bj_restored, bj_saves, g, g, w, BJ_X, h, p, m, b, p > 1e-9f ? 1 - h / p : 0, bj.e_lat, bj.e_lat_p, ps, bj.surprise,
            atomic_load(&bj_ev[0]), atomic_load(&bj_ev[1]), atomic_load(&bj_ev[2]), atomic_load(&bj_ev[3]));
     for (int i = 0; i < BJ_Z; i++) printf("%s%.3f", i ? "," : "", bj.zvar[i]);
+    {   /* issue 16 : visibles seulement apres hist > 200 (decorrelation active) */
+        float tr = 0, tr2 = 0, cm = 0, dd = 0, ne = 0; int ci = 0, ck = 0;
+        for (int i = 0; i < BJ_Z; i++) { tr += bj.zc[i][i]; for (int j = 0; j < BJ_Z; j++) tr2 += bj.zc[i][j] * bj.zc[i][j]; }
+        for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < i; j++) {
+            float r = bj.zc[i][j] / sqrtf(fmaxf(bj.zc[i][i] * bj.zc[j][j], 1e-12f));
+            if (fabsf(r) > fabsf(cm)) { cm = r; ci = i; ck = j; }
+        }
+        for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) { float e = bj.a.E[i][j] - bj.a.Et[i][j]; dd += e * e; ne += bj.a.E[i][j] * bj.a.E[i][j]; }
+        printf(" rang=%.2f/8 z0=%.0f%% corrmax=%+.2f(z%d,z%d) ecart_E_Et=%.4f hist=%u", tr2 > 1e-12f ? tr * tr / tr2 : 0.f,
+               tr > 1e-12f ? 100 * bj.zc[0][0] / tr : 0.f, cm, ci, ck, ne > 0 ? sqrtf(dd / ne) : 0.f, bj.hist);
+    }
     printf("\n");
     return true;
 }
@@ -207,7 +218,8 @@ int bleu_latent_texte(char *o, size_t cap) {
     k += snprintf(o + k, cap - k, " canaux:");
     for (int j = 0; j < BJ_X && k < (int)cap - 40; j++) {
         float r = fminf(bj.ep[j], bj.em[j]);
-        if (r < 1e-3f) k += snprintf(o + k, cap - k, " %s=constant", BJ_NOM[j]);   /* persistance quasi parfaite : pas de ratio */
+        if (bj.em[j] < 1e-6f) k += snprintf(o + k, cap - k, " %s=constant", BJ_NOM[j]);   /* variance nulle : E[x^2] ~ 0 */
+        else if (r < 1e-3f) k += snprintf(o + k, cap - k, " %s=lent", BJ_NOM[j]);   /* signal variable mais persistance quasi parfaite : ratio non mesurable */
         else { float sk = 1 - bj.eh[j] / r; sk = sk > 99 ? 99 : sk < -99 ? -99 : sk;
                k += snprintf(o + k, cap - k, " %s=%+.2f", BJ_NOM[j], sk); }
     }

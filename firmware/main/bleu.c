@@ -446,6 +446,7 @@ static void bleu_task(void *arg)
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(BLEU_TICK_MS));
         bleu_tick((uint32_t)(esp_timer_get_time() / 1000000));
+        { extern void bleu_voix_arene_gere(void); static int64_t t; int64_t m = esp_timer_get_time(); if (m - t >= 1000000) { t = m; bleu_voix_arene_gere(); } }
     }
 }
 

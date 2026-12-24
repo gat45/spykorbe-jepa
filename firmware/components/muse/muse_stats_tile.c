@@ -22,12 +22,16 @@ enum { L_C0, L_C1, L_RAM, L_PSRAM, L_APPRIS, L_N };
 static const char *const NOMS[L_N] = {"Coeur 0", "Coeur 1", "RAM", "PSRAM", "Appris"};
 static lv_obj_t *s_tile, *s_bar[L_N], *s_val[L_N], *s_chart, *s_txt;
 /* 2e vue */
-enum { A_FLASH, A_MODELE, A_JEPA, A_ECOUTE, A_MIEN, A_EXAM, A_GOUT, A_PROF, A_SNN, A_LIENS, A_LLM, A_N };
-static const char *const ANOMS[A_N] = {"Flash", "Modeles", "JEPA", "Ecoute", "Miennes", "Examen", "Gouts", "Prof", "Neurones", "Liens", "LLM"};
+enum { A_FLASH, A_MODELE, A_JEPA, A_ECOUTE, A_MIEN, A_EXAM, A_GOUT, A_PROF, A_SNN, A_LIENS, A_LLM, A_LETTRES, A_SAVOIR, A_N };
+static const char *const ANOMS[A_N] = {"Flash", "Modeles", "JEPA", "Ecoute", "Miennes", "Examen", "Gouts", "Prof", "Neurones", "Liens", "LLM", "Lettres", "Savoir"};
 /* 24/12 : tes demandes, l'examen de Muse, les liens trouvés, l'état du LLM (main/ecoute.c, avatar/liens.h, main/llm) */
 __attribute__((weak)) unsigned bleu_demandes_miennes(unsigned *a) { if (a) *a = 0; return 0; }
 __attribute__((weak)) void bleu_exam_score(unsigned *n, unsigned *j, unsigned *f, unsigned *r) { *n = *j = *f = *r = 0; }
 __attribute__((weak)) unsigned orb_liens_n(unsigned *e) { if (e) *e = 0; return 0; }
+/* 24/12 soir : le modèle par lettres (main/lettres.c), les fiches de savoir, la voix choisie (main/voix.c) */
+__attribute__((weak)) bool lettres_info(float *ls, int *ctx, unsigned *ko) { *ls = 0; *ctx = 0; *ko = 0; return false; }
+__attribute__((weak)) int savoir_n(void) { return 0; }
+__attribute__((weak)) void bleu_timbre(unsigned r, unsigned *e, unsigned *p) { (void)r; *e = 100; *p = 100; }
 static lv_obj_t *s_vue[2], *s_titre, *s_abar[A_N], *s_aval[A_N], *s_atxt, *s_prof, *s_prof_lbl;
 static int s_vue_n, s_prof_shown = -1;
 static int64_t s_flash_us;
@@ -163,12 +167,12 @@ void muse_stats_tile_build(lv_obj_t *tv, int col)
     s_vue[1] = s_par = vue();
     lv_obj_add_flag(s_vue[1], LV_OBJ_FLAG_HIDDEN);
     for (int i = 0; i < A_N; i++) {
-        int y = 64 + i * 22;
+        int y = 64 + i * 19;   /* 13 lignes */
         lv_label_set_text(label(&lv_font_montserrat_16, COL_TEXTE, 73, y + 2, 88, LV_TEXT_ALIGN_LEFT), ANOMS[i]);
         s_abar[i] = barre(y, i < A_JEPA ? COL_BARRE : COL_APPRIS);
         s_aval[i] = label(&lv_font_montserrat_16, COL_TEXTE, 262, y + 2, 138, LV_TEXT_ALIGN_LEFT);
     }
-    s_atxt = label(&lv_font_montserrat_16, COL_TEXTE, 73, 309, 320, LV_TEXT_ALIGN_CENTER);
+    s_atxt = label(&lv_font_montserrat_16, COL_TEXTE, 73, 318, 320, LV_TEXT_ALIGN_CENTER);
     lv_obj_set_style_text_line_space(s_atxt, 2, 0);
     touchable(s_atxt);
     s_prof = bouton(376, prof_cb, &s_prof_lbl);
@@ -212,9 +216,16 @@ static void savoir(const bleu_stats_t *s, int64_t now)
     else if (js > 0) snprintf(b, sizeof b, "%.0f jet/s%s", js, eg ? " +Engram" : "");
     else snprintf(b, sizeof b, "pret%s", eg ? " +Engram" : "");
     ligne(A_LLM, ch ? 100 : 0, b);
+    float ls; int lc; unsigned lk;
+    if (lettres_info(&ls, &lc, &lk)) {
+        if (ls > 0) snprintf(b, sizeof b, "%.1f l/s, ctx %d", ls, lc); else snprintf(b, sizeof b, "pret, 3.0 Mo");
+        ligne(A_LETTRES, ls > 0 ? (int)(ls * 5) : 100, b);
+    } else ligne(A_LETTRES, 0, "absent");
+    int sn = savoir_n(); snprintf(b, sizeof b, "%d fiches", sn); ligne(A_SAVOIR, sn ? 100 : 0, b);
     mo(x, sizeof x, f->app); mo(y, sizeof y, f->packs_place - f->packs); mo(z, sizeof z, f->fichiers);
-    snprintf(b, sizeof b, "Appli %s Mo  modeles libres %s Mo\nNVS %u %%  %u phrases pour le LLM",
-             x, y, f->nvs_total ? (unsigned)(100ull * f->nvs / f->nvs_total) : 0u, ph); (void)z;
+    unsigned te, tp; bleu_timbre(1, &te, &tp);
+    snprintf(b, sizeof b, "Appli %s Mo  modeles libres %s Mo\nNVS %u %%  voix du Bleu %u Hz",
+             x, y, f->nvs_total ? (unsigned)(100ull * f->nvs / f->nvs_total) : 0u, 200 * tp / te); (void)z; (void)ph;
     put(s_atxt, b);
     if (pr != s_prof_shown) {
         s_prof_shown = pr;

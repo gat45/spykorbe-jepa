@@ -1,0 +1,103 @@
+{
+ "parametres_denses": 718657,
+ "parametres_experts": 4718592,
+ "experts": 32,
+ "par_expert": 147456,
+ "actifs_par_lettre": 1308481,
+ "D": 192,
+ "L": 4,
+ "E": 8,
+ "F": 384,
+ "pas": 10250,
+ "minutes": 30.0,
+ "lettres_vues_M": 168,
+ "val_bits_lettre": 0.703,
+ "nous_jamais_vues_bits_lettre": 2.649,
+ "nous_apprises_bits_lettre": 0.675,
+ "usage_experts": [
+  [
+   0.123,
+   0.146,
+   0.134,
+   0.097,
+   0.124,
+   0.119,
+   0.119,
+   0.137
+  ],
+  [
+   0.121,
+   0.115,
+   0.122,
+   0.131,
+   0.128,
+   0.122,
+   0.133,
+   0.13
+  ],
+  [
+   0.118,
+   0.128,
+   0.137,
+   0.128,
+   0.115,
+   0.118,
+   0.131,
+   0.126
+  ],
+  [
+   0.103,
+   0.107,
+   0.166,
+   0.125,
+   0.122,
+   0.126,
+   0.141,
+   0.11
+  ]
+ ],
+ "journal": [
+  {
+   "pas": 2000,
+   "minutes": 6.0,
+   "bits_lettre": 0.923,
+   "jepa": 0.144,
+   "lr": 0.00183
+  },
+  {
+   "pas": 4000,
+   "minutes": 11.7,
+   "bits_lettre": 0.802,
+   "jepa": 0.146,
+   "lr": 0.00141
+  },
+  {
+   "pas": 6000,
+   "minutes": 17.6,
+   "bits_lettre": 0.739,
+   "jepa": 0.154,
+   "lr": 0.00086
+  },
+  {
+   "pas": 8000,
+   "minutes": 23.5,
+   "bits_lettre": 0.707,
+   "jepa": 0.158,
+   "lr": 0.0004
+  },
+  {
+   "pas": 10000,
+   "minutes": 29.3,
+   "bits_lettre": 0.685,
+   "jepa": 0.162,
+   "lr": 0.0002
+  }
+ ],
+ "dit": [
+  "Il était une fois un petit lapin nommé Lulu. Lulu aimait beaucoup jouer dehors, surtout avec sa famille. Un jour, alors qu'il se promenait près de la rivière, il remarqua un petit zèbre tout doux. Le dragon était coincé dans le grenier de sa maison. Lulu s'est élancé, mais soudain, il entendit un bruit étrange. Il s",
+  "Le Bleu ? Bon de Doucteur de la recherche. Une fois réponse, avec un grand sourire, elle décida de protéger l'eau fraîche. Tout le monde et Nico vous en preuve.",
+  "En 1985, À la fin de la journée, ils trouvèrent un problème. Une petite fée apparut. La princesse était dégagée mais plus propre comme la porte de la ville.",
+  "Pourquoi le ciel se brisa en mille morceaux appartenait à l'arbre où il pouvait maintenant. Lulu était triste, mais il se souvint des conseils du renard qui avait vu des pouvoirs tout manger. Pourtai les remercier, un gentil oiseau et effraya Rusé. Depuis ce jour, Rusé et l'oiseau sont devenus les meilleurs amis et",
+  "Je pense que tu as trouvé là.\" Lulu réfléchit et décida de l'aider. Il sortit du feu et, en un rien de temps, il se cala dans le couloir pour l'offrir à sa maman. En arrivant à l'arbre, il vit que le corbeau avait disparu. Lulu était très triste, car il ne pouvait plus jouer avec ses amis. Il décida de partir s"
+ ]
+}

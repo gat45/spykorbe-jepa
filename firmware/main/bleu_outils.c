@@ -21,6 +21,12 @@
 #include "muse_voice.h"
 #include "voix.h"
 #include "savoir.h"   /* 24/12 : repris de la version DeepSeek (spykorbe-jepa d276cdb), 71 cartes */
+int savoir_n(void) { return (int)(sizeof SAVOIR / sizeof SAVOIR[0]); }   /* tuile SAVOIR */
+int savoir_cherche_texte(const char *t, char *o, size_t cap)   /* lettres.c : la fiche guide ce qu'il dit */
+{
+    const savoir_carte_t *c = savoir_trouve(t);
+    return c ? snprintf(o, cap, "%s : %s %s", c->terme, c->definition, c->exemple) : 0;
+}
 static const char *TAG = "outils";
 extern int bleu_registre(void), bleu_persona_get(void);
 extern void bleu_persona_set(int p);
@@ -60,14 +66,13 @@ const bleu_outil_t bleu_outils[] = {
     {"bleu.monde", "Modèle du matériel : ce que la carte prévoit d elle-même, canal par canal.", {0}, {0}},
     {"bleu.ecoute", "Demandes que la carte comprend sans Muse, avec le nombre d exemples appris de la voix du propriétaire.", {0}, {0}},
     {"bleu.lecon", "Mode prof : lance une leçon d écoute. La carte dit la demande la moins apprise ; le propriétaire la répète deux fois, sa voix devient un exemple. Rend la demande et combien restent. Ne rien apprendre des réponses de Muse.", {0}, {0}},
-    {"bleu.liens", "Liens que la carte a trouvés elle-même entre ses signaux (faces du SNN, matériel, surprise, parole) : directs (ce qui annonce quoi une seconde après) et indirects (par un troisième signal). Corrélations mesurées, pas des causes.", {0}, {0}},
-    {"bleu.nouvelle_demande", "Apprend une demande de plus, choisie par le propriétaire : quand il dit « dit », la carte répond « reponse » avec sa voix locale, sans Muse. Seulement avec les mots du propriétaire. Ensuite il appuie et la dit deux fois. 32 au plus ; même « dit » : nouvelle réponse.", {"dit", "reponse"}, {"Ce que dit le propriétaire.", "Ce que la carte répond."}},
-    {"bleu.discute", "Parler à l agent local : Muse lui envoie un texte, il rend la demande qu il y reconnaît et la réponse qu il donnerait lui-même (sans rien dire tout haut).", {"texte"}, {"La phrase adressée à l agent."}},
-    {"bleu.latent", "L espace latent et les poids de la base commune JEPA, en nombres mesurés : les 8 axes latents (valeur, variance, les entrées qui les forment), le gain de prédiction par canal contre la meilleure référence naïve, la taille du réseau de l Orbe et sa précision (INT16/8/4/2).", {0}, {0}},
-    {"bleu.examen", "Examen que Muse fait passer. Avec phrase : la carte la fait dire par sa voix de synthèse, l écoute avec ce qu elle a appris et dit ce qu elle a compris : JUSTE, FAUX ou REFUS, score gardé. Sans phrase : le bulletin (score de l examen, demandes apprises, gain JEPA). raz=oui remet le score à zéro.", {"phrase", "raz"}, {"Une demande à faire comprendre, par exemple quelle est ta batterie.", "oui pour remettre le score à zéro."}},
-    {"bleu.poids", "Voir et modifier les poids appris. Sans bloc : résumé (taille, norme, min, max de chaque bloc). bloc seul : ses valeurs. bloc + ligne + colonne + valeur : écrit ce poids. valeur=raz : remet le bloc à zéro. Blocs : jepa.E, jepa.Et, jepa.P, jepa.H, orbe.w. Ne modifier que si le propriétaire le demande.", {"bloc", "ligne", "colonne", "valeur"}, {"jepa.E, jepa.Et, jepa.P, jepa.H ou orbe.w", "Numéro de ligne.", "Numéro de colonne.", "Nouvelle valeur, ou raz."}},
-    {"bleu.savoir", "Base de connaissances de la carte : philosophie, eloquence, biais cognitifs, paradoxes, raisonnement. Donne definition, exemple et usage.",
-     {"sujet", "dire"}, {"Terme ou question (ex. biais de confirmation, paradoxe du menteur, anaphore).", "on : la carte le dit aussi."}},
+    {"bleu.liens", "Liens directs et indirects que la carte a trouvés entre ses signaux (corrélations, pas causes).", {0}, {0}},
+    {"bleu.nouvelle_demande", "Ajoute une demande du propriétaire : quand il dit « dit », la carte répond « reponse ». Ses mots seulement.", {"dit", "reponse"}, {"Ce qu il dit.", "Ce que la carte répond."}},
+    {"bleu.discute", "Envoie une phrase à l agent local ; rend sa demande comprise et sa réponse.", {"texte"}, {"La phrase."}},
+    {"bleu.latent", "Espace latent JEPA et taille/précision du réseau, mesurés.", {0}, {0}},
+    {"bleu.examen", "Examen : phrase -> JUSTE, FAUX ou REFUS, score gardé ; sans phrase : le bulletin.", {"phrase", "raz"}, {"Une demande.", "oui : score à zéro."}},
+    {"bleu.poids", "Lit ou écrit les poids (jepa.E, jepa.Et, jepa.P, jepa.H, orbe.w). Écrire seulement si le propriétaire le demande.", {"bloc", "ligne", "colonne", "valeur"}, {"Bloc.", "Ligne.", "Colonne.", "Valeur ou raz."}},
+    {"bleu.savoir", "Base de savoir : philosophie, éloquence, biais, paradoxes, raisonnement.", {"sujet", "dire"}, {"Terme cherché.", "on : la carte le dit."}},
     {"bleu.registre", "Lit ou choisit la personnalité de la carte.", {"mode"}, {"auto, bleu ou spykorbe ; vide = lire."}},
 };
 const int bleu_outils_n = sizeof bleu_outils / sizeof *bleu_outils;
@@ -398,6 +403,8 @@ static void ecrit(void *ctx, cJSON *r)
 bool bleu_outils_console(const char *line)
 {
     if (savoir_console(line)) return true;
+    extern bool lettres_console(const char *);   /* lettres.c : le Bleu parle lettre par lettre */
+    if (lettres_console(line)) return true;
     extern bool sound_play_banc(const char *);   /* sound_play.c */
     if (sound_play_banc(line)) return true;
     if (!strcmp(line, "outils")) {

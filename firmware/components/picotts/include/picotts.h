@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -49,6 +50,12 @@ void picotts_add(const char *txt, unsigned len);
  * Call @c picotts_init() again to reinitialise, if needed.
  */
 void picotts_shutdown();
+/* SpykOrbe : arène 1,1 Mo réservée au démarrage, partagée avec main/lettres.c */
+bool picotts_reserve(void);
+void *picotts_arene_prend(size_t *n);
+void picotts_arene_rend(void);
+bool picotts_arene_libere(void);
+bool picotts_arene_tenue(void);
 
 
 typedef void (*picotts_error_notify_fn)(void);

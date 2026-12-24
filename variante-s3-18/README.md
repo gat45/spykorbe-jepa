@@ -16,7 +16,7 @@ Carte cible : **Waveshare ESP32‑S3‑Touch‑AMOLED‑1.8** — écran **368×
 
 ## Firmware flashé sur COM6 (24/12/2026)
 - Binaire : `firmware-bin/muse-gadget-s3-18.bin`
-- SHA‑256 : `135e87535a0975c07524c3f26e1cb0e256705c8f5ec9e39673713db98905cd36` (3 018 752 o)
+- SHA‑256 : `20284b56587bc629d8abc31cbd0405d922c6caa18b804474c2fc975ddb30e35a` (3 018 752 o)
 - Identité déclarée : `CONFIG_MUSE_DEVICE_MODEL_ID="muse-gadget-waveshare-s3-175c"` (se présente comme une 1.75C ; pilote d'écran 1.8 conservé)
 - Audio/TTS : `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=256` + pile PicoTTS en PSRAM ; vérifié sur COM6 :
   `audio ready: 16000 Hz, 2 ch`, `>dis=Bonjour…` → `@voix je parle`, `picotts Task started`,

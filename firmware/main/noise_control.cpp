@@ -2608,7 +2608,7 @@ static char *build_register_json(void) {
     // into one buffer sized to fit instead.
     char *json = nullptr;
     int json_size = 0;
-    for (int size = 2048; size <= 8192 && !json; size += 512) {
+    for (int size = 2048; size <= 10240 && !json; size += 512) {   /* 24/12 : 8192 ne suffisait plus (outils bleu.*) : Muse ne s'inscrivait plus */
         json = (char *)cJSON_malloc(size);   /* the slot frees it with cJSON_free */
         if (!json) break;
         if (!cJSON_PrintPreallocated(root, json, size, false)) {
@@ -2618,6 +2618,8 @@ static char *build_register_json(void) {
             json_size = size;
         }
     }
+    if (json) ESP_LOGI(TAG, "link.register : %u octets (tampon %d, plafond 10240)", (unsigned)strlen(json), json_size);
+    else ESP_LOGE(TAG, "link.register : plus de 10240 octets ou pas de mémoire");
     // boot goes only in the buffer the registration takes without it, so it
     // never costs one more memory to build, hold or send than it would without
     // boot: the registration goes without it otherwise.

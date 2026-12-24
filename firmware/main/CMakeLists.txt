@@ -246,7 +246,7 @@ if(CONFIG_HOMEHUB_VOICE)
 endif()
 
 # SpykOrbe 23/12 : modèle de langage français (P4) + Engram, console llm.*
-list(APPEND GADGET_SRCS "llm/bleu_llm.c" "llm/transformer_step.c" "llm/orbe_engram.c" "llm/orbe_bpe.c" "llm/orbe_text.c" "bleu_pack.c" "voix.c" "ecoute.c" "bleu_outils.c")
+list(APPEND GADGET_SRCS "llm/bleu_llm.c" "llm/transformer_step.c" "llm/orbe_engram.c" "llm/orbe_bpe.c" "llm/orbe_text.c" "bleu_pack.c" "voix.c" "ecoute.c" "bleu_outils.c" "lettres.c")
 list(APPEND GADGET_REQUIRES picotts esp_partition spi_flash)
 idf_component_register(
     SRCS ${GADGET_SRCS}

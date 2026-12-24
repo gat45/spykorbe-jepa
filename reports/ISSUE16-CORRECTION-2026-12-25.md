@@ -34,3 +34,16 @@ Non repris du rapport (non mesuré ou risqué) : borne spectrale de `P` (SVD en 
 - VICReg / Barlow Twins : terme covariance intégré (décorrélation douce) ; le terme variance (hinge γ) reste à tester, car forcer la variance sur des canaux constants fabrique du bruit.
 - BYOL / I-JEPA : cible EMA et perte latente ; métrique `ecart_E_Et` désormais exposée.
 - Jacob et al. (quantification) / Switch (MoE équilibré) / STDP trois-facteurs : après les étapes 1–2, avec ablation témoin.
+
+## 5. Retour du 25/12 : « constant » masque un signal prévisible + mesure à n=53 avant hist>200
+
+Corrigé :
+- Le libellé `constant` repose maintenant sur la **variance nulle** (`em[j] = E[x_j^2] < 1e-6`), pas sur `min(ep, em) < 1e-3`. Un canal variable mais très persistant (faible erreur de persistance) est affiché `lent` ; les autres gardent leur gain borné ±99.
+- Les métriques `rang`, `z0`, `corrmax`, `ecart_E_Et` et `hist` sont désormais aussi imprimées par `>orb.jepa` (les deux copies), donc visibles seulement après `hist > 200` ; le relevé précédent à n=53 ne testait pas la décorrélation.
+- Mesures COM6 (variante, 25/12) après reset : à **n=206/hist=206** `rang=1.06/8 z0=9% corrmax=+1.00(z2,z1) ecart_E_Et=0.0112` ; à **n=1110** `rang=2.28/8 z0=2% corrmax=+0.86(z6,z2) ecart_E_Et=0.0303` ; `p_skill` 0.295 → 0.537. La décorrélation agit (rang +, corrélation max −) mais, comme les 60 simulations de Claude le montrent (+2,4 % de rang, −0,26 pt de score P), elle ne garantit pas un meilleur score prédictif : à évaluer par ablation témoin séparée.
+
+## 6. UI synchronisée depuis `spykorbe` HEAD (`8d9e5db`, `5b9b307`)
+- `muse_stats_tile.c` : vue SAVOIR à 13 lignes (ajout **Lettres**, **Savoir**) ; pied de page avec la fréquence de la voix ; `shell.h` opt_faces2 (faces rondes) ; `noise_control.cpp` plafond link.register 10 240 o.
+- `main/lettres.c` (modèle LMO1 par lettres, lu dans `modeles+0xB00000`), `voix.c` (styles `origine…robot`, `voix.style`, timbre NVS, arène PicoTTS 1,1 Mo partagée), `esp_picotts.c`/`picotts.h` (arène), `bleu.c` (gestion arène), `bleu_outils.c` (descriptions raccourcies, `savoir_n`, `lettres_console`), `console-bleu.html` (boutons « Le Bleu parle (lettres) » et « Voix du Bleu »), `outils/carnet/lettres_moe.py`/`lettres_export.py`.
+- 1.75C reconstruit : `ad28418dc2241fab…` (non flashé sur COM7). Variante COM6 : `20284b56587bc629…` flashée (sa copie plus ancienne n'a pas `bleu.latent` ni les lettres, mais a la correction `constant`/métriques dans `orb.jepa`).
+- Nouveaux fichiers reçus `Spykorbe_Six_Code_Essais.zip` et `Spykorbe_Topologie_CV.pdf` : extraits sur `E:\temp\opencode\`, pas encore intégrés.

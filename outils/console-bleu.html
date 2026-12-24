@@ -67,6 +67,8 @@
       <span>Nouvelle demande</span><input id="n_dit" placeholder="ce que tu dis | ce que le Bleu répond"><button id="b_dit">apprendre</button>
       <span>Examen</span><input id="n_exam" placeholder="une demande, ex. quelle est ta batterie"><button id="b_exam">examiner</button>
       <span>Discuter avec l'agent</span><input id="n_disc" placeholder="une phrase pour le Bleu"><button id="b_disc">envoyer</button>
+      <span>Le Bleu parle (lettres)</span><input id="n_let" placeholder="un début de phrase, ou sujet:biais de confirmation"><button id="b_let">parler</button>
+      <span>Voix du Bleu</span><select id="n_style"><option>origine</option><option>douce</option><option selected>posee</option><option>grave</option><option>tres_grave</option><option>conteur</option><option>claire</option><option>enfant</option><option>robot</option></select><button id="b_style">changer et écouter</button>
       <span>Savoir</span><input id="n_sav" placeholder="ex. biais de confirmation, paradoxe du menteur"><button id="b_sav">chercher</button>
       <span>Voir un bloc de poids</span><select id="n_bloc"><option>jepa.E</option><option>jepa.Et</option><option>jepa.P</option><option>jepa.H</option><option>orbe.w</option></select><button id="b_bloc">voir</button>
       <span>Écrire un poids</span><input id="n_poids" placeholder="ligne,colonne,valeur (ex. 0,0,0.5) ou raz"><button id="b_poids">écrire</button>
@@ -158,7 +160,7 @@ function show(line) {
   if (/^@log dump begin/.test(line)) { dumping = []; return; }
   parse(line); parseTune(line);
   if (/^@md /.test(line)) $("mdetat").textContent = line.slice(4);
-  if (/^@(flash|savoir|ecoute|paliers|poids|liens|vivant|prof|llm|jepa|voix)\b/.test(line)) {
+  if (/^@(flash|savoir|ecoute|paliers|poids|liens|vivant|prof|llm|jepa|voix|lettres)\b/.test(line)) {
     const o = $("savoir_out"); o.textContent = (line + "\n" + o.textContent).slice(0, 12000);
   }
   const log = $("log"), div = document.createElement("div");
@@ -241,6 +243,8 @@ const val = id => $(id).value.trim();
 $("b_dit").onclick = () => { const v = val("n_dit"); if (v.includes("|")) send("ecoute.nouvelle=" + v); else alert("forme : ce que tu dis | ce que le Bleu répond"); };
 $("b_exam").onclick = () => { if (val("n_exam")) send("ecoute.examen=" + val("n_exam")); };
 $("b_disc").onclick = () => { if (val("n_disc")) send("ecoute.discute=" + val("n_disc")); };
+$("b_let").onclick = () => { const v = val("n_let"); send(!v ? "lettres" : v.startsWith("sujet:") ? "lettres.sujet=" + v.slice(6).trim() : "lettres=" + v); };
+$("b_style").onclick = () => { send("voix.style=" + $("n_style").value); setTimeout(() => send("dis1=Voilà ma nouvelle voix. Qu'en penses-tu ?"), 400); };
 $("b_sav").onclick = () => send(val("n_sav") ? "savoir=" + val("n_sav") : "savoir");
 $("b_bloc").onclick = () => send("orb.poids=" + $("n_bloc").value);
 $("b_poids").onclick = () => { const v = val("n_poids"); if (!v) return;

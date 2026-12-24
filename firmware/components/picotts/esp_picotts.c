@@ -17,6 +17,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+static void *s_arene; static size_t s_arene_n; static volatile bool s_arene_prise;   /* arène partagée, voir picotts_reserve */
 
 // Yep, that's 1.1MB needed by PicoTTS, not counting the resource files which
 // we access directly from flash.
@@ -221,7 +222,7 @@ static void esp_pico_cleanup(void)
     for (unsigned i = 0; i < picoMemSize; i++) vierge += ((const uint8_t *)picoMemArea)[i] == 0xA5;
     ESP_LOGI(tag, "memoire : %u octets, %u jamais touches", picoMemSize, vierge);
   }
-  free(picoMemArea);
+  if (picoMemArea != s_arene) free(picoMemArea);   /* l'arène réservée au démarrage reste (voix + modèle par lettres) */
   picoMemArea = NULL;
 
   if (textQ)
@@ -231,6 +232,32 @@ static void esp_pico_cleanup(void)
   }
 }
 
+
+/* SpykOrbe 24/12 soir : une arène de 1,1 Mo réservée au démarrage, avant que Muse ne morcelle la PSRAM.
+   La voix s'y crée ; quand elle se tait, le modèle par lettres (main/lettres.c) y compose. Jamais les deux à la fois. */
+bool picotts_reserve(void)
+{
+  if (s_arene) return true;
+  size_t blk = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  size_t t = blk > 32768 ? blk - 32768 : 0; if (t > PICO_MEM_SIZE) t = PICO_MEM_SIZE;
+  if (t >= 1000000) s_arene = heap_caps_malloc(s_arene_n = t, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  ESP_LOGI(tag, "arène réservée : %u octets (plus grand bloc %u)%s", s_arene ? (unsigned)s_arene_n : 0u, (unsigned)blk, s_arene ? "" : " : refusée");
+  return s_arene != NULL;
+}
+void *picotts_arene_prend(size_t *n)   /* NULL si la voix l'occupe */
+{
+  if (!s_arene || picoMemArea || s_arene_prise) return NULL;
+  s_arene_prise = true; *n = s_arene_n; return s_arene;
+}
+void picotts_arene_rend(void) { s_arene_prise = false; }
+bool picotts_arene_libere(void)   /* rendue au tas (Muse en a besoin) si ni la voix ni le modèle par lettres ne l'occupent */
+{
+  if (!s_arene || picoMemArea || s_arene_prise) return false;
+  heap_caps_free(s_arene); s_arene = NULL; s_arene_n = 0;
+  ESP_LOGI(tag, "arène rendue au tas");
+  return true;
+}
+bool picotts_arene_tenue(void) { return s_arene != NULL; }
 
 static bool init_locked(unsigned prio, picotts_output_fn cb, int core);
 bool picotts_init(unsigned prio, picotts_output_fn cb, int core)
@@ -256,7 +283,9 @@ static bool init_locked(unsigned prio, picotts_output_fn cb, int core)
   }
   /* SpykOrbe 24/12 : la plus grande zone qui tient (plafond 1,1 Mo), le moteur en prend tout sauf 100 000 octets
      pour le système. Au-dessous de 700 000 le moteur ne se crée pas. */
-  {
+  if (s_arene && s_arene_prise) { ESP_LOGW(tag, "arène prise par le modèle par lettres"); return false; }
+  if (s_arene) { extern unsigned picoctrl_engine_size; picoMemArea = s_arene; picoMemSize = s_arene_n; picoctrl_engine_size = s_arene_n - 100000; }
+  else {
     extern unsigned picoctrl_engine_size;
     size_t blk = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     size_t t = blk > 32768 ? blk - 32768 : 0; if (t > PICO_MEM_SIZE) t = PICO_MEM_SIZE;

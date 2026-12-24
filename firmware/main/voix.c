@@ -22,6 +22,7 @@
 #include "muse_state.h"
 #include "muse_voice.h"
 #include "picotts.h"
+#include "nvs.h"
 /* 23/12 soir : avec l'Orbe à l'écran, la synthèse n'avait que ~40 % d'un coeur et la phrase se hachait (427 attentes
  * de 10 ms mesurées). Désormais elle a une priorité au-dessus du dessin de l'Orbe, et la phrase est calculée en PSRAM
  * presque entière avant de jouer : 2,5 s d'avance, ou la phrase finie si elle est plus courte. */
@@ -58,8 +59,27 @@ static const vidx_t *cherche(const char *t);
  *    formants descendent d'un facteur 1/E, comme un conduit vocal plus long. Coût : quelques opérations par échantillon.
  * Hauteur finale ≈ 200 Hz x P/100 / E ; mesurée après chaque phrase (f0_hz, autocorrélation). */
 typedef struct { unsigned e100, pitch; } timbre_t;
-static timbre_t s_timbre[3] = { {120, 85}, {122, 80}, {128, 72} };   /* neutre, le Bleu, Spykorbe (narrateur grave) */
+static timbre_t s_timbre[3] = { {142, 75}, {142, 75}, {142, 75} };   /* 24/12 soir : une seule voix (« conteur ») pour les trois registres */
 static timbre_t s_muet_tb;   /* bleu_synth_muet_tb */
+/* 24/12 soir : timbres gardés en NVS (bleu/timbre) et styles nommés, pour changer de voix sans reflasher. */
+static const struct { const char *nom; timbre_t t; } STYLES[] = {
+    {"origine", {100, 100}}, {"douce", {108, 96}}, {"posee", {122, 80}}, {"grave", {135, 74}},
+    {"tres_grave", {150, 70}}, {"conteur", {142, 75}}, {"claire", {112, 118}}, {"enfant", {100, 140}}, {"robot", {160, 100}},
+};
+void bleu_timbre(unsigned r, unsigned *e, unsigned *p) { if (r > 2) r = 1; *e = s_timbre[r].e100; *p = s_timbre[r].pitch; }   /* tuile SAVOIR */
+static void timbre_sauve(void)
+{
+    nvs_handle_t h; if (nvs_open("bleu", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_blob(h, "timbre", s_timbre, sizeof s_timbre); nvs_commit(h); nvs_close(h);
+}
+static void timbre_charge(void)
+{
+    nvs_handle_t h; timbre_t t[3]; size_t n = sizeof t;
+    if (nvs_open("bleu", NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_blob(h, "timbre", t, &n) == ESP_OK && n == sizeof t)
+        for (int i = 0; i < 3; i++) if (t[i].e100 >= 100 && t[i].e100 <= 160 && t[i].pitch >= 50 && t[i].pitch <= 200) s_timbre[i] = t[i];
+    nvs_close(h);
+}
 static atomic_uint s_reg = 1;
 static unsigned s_phase, s_pas;   /* étirement : phase 16.16, pas = 65536 / E */
 static int16_t s_prev;
@@ -89,6 +109,13 @@ void bleu_duo_change(bool on)
     atomic_store(&s_duo, on);
     ESP_LOGI(TAG, "Muse + voix locale %s (%s)", on ? "ensemble" : "séparées", bleu_save("duo", on) ? "gardé" : "NVS refusée");
 }
+/* 24/12 soir : mémoire auto-gérée, mesurée sur la carte. 1,1 Mo d'un tenant n'existe qu'au démarrage (ensuite Muse
+ * garde ~1 Mo même coupé : 820 Ko libres, plus grand bloc 786 Ko). Donc : réservée au démarrage ; Muse activé ET
+ * joignable -> rendue (sinon « connect failed: Out of memory ») ; Muse désactivé -> gardée : une seule voix, locale. */
+void bleu_voix_arene_gere(void)
+{
+    if (bleu_muse_active() && bleu_muse_joignable() && picotts_arene_tenue()) picotts_arene_libere();
+}
 bool bleu_muse_joignable(void)
 {
     if (!atomic_load(&s_muse)) return false;
@@ -102,6 +129,8 @@ int bleu_voix_info(void)
 }
 void bleu_voix_depart(void)
 {
+    timbre_charge();
+    picotts_reserve();   /* au démarrage seulement il y a 1,1 Mo d'un tenant ; rendue à Muse dès qu'il est joignable */
     s_pack = bleu_pack_a("voix-ta") && bleu_pack_a("voix-sg");
     uint32_t t = bleu_pack_taille("voix-index");
     if (t && t % sizeof(vidx_t) == 0 && bleu_pack_a("voix-gilles")) {
@@ -315,7 +344,7 @@ static void tache(void *a)
     vTaskDelete(NULL);
 }
 bool bleu_dire(const char *texte);
-static bool s_force_pico;   /* >voix.pico=1 : toujours PicoTTS (comparaison) */
+static bool s_force_pico = true;   /* 24/12 soir : une seule voix -> toujours PicoTTS, plus les phrases enregistrées de Gilles (>voix.pico=0 pour les réentendre) */
 bool bleu_synth_muet(const char *texte, int16_t **pcm, unsigned *n)
 {
     *pcm = NULL; *n = 0;
@@ -380,9 +409,23 @@ bool bleu_voix_console(const char *line)
     if (!strncmp(line, "voix.timbre=", 12)) {   /* voix.timbre=REG,E100,PITCH  (E100=100 et PITCH=100 : voix d'origine) */
         unsigned r, e, p;
         if (sscanf(line + 12, "%u,%u,%u", &r, &e, &p) == 3 && r <= 2 && e >= 100 && e <= 160 && p >= 50 && p <= 200) {
-            s_timbre[r] = (timbre_t){e, p};
+            s_timbre[r] = (timbre_t){e, p}; timbre_sauve();
             printf("@voix timbre %u : etirement %u %%, hauteur %u %%\n", r, e, p);
         } else printf("@voix timbre=REG(0-2),ETIREMENT(100-160),HAUTEUR(50-200)\n");
+        return true;
+    }
+    if (!strncmp(line, "voix.style", 10)) {   /* voix.style  |  voix.style=NOM  |  voix.style=REG,NOM ; REG 1 = le Bleu par défaut */
+        const char *q = line[10] == '=' ? line + 11 : NULL; unsigned r = 1;
+        if (q && q[0] >= '0' && q[0] <= '2' && q[1] == ',') { r = q[0] - '0'; q += 2; }
+        for (unsigned i = 0; q && i < sizeof STYLES / sizeof STYLES[0]; i++)
+            if (!strcmp(q, STYLES[i].nom)) {   /* une seule voix : sans REG explicite, les trois registres changent ensemble */
+                if (q == line + 11) s_timbre[0] = s_timbre[1] = s_timbre[2] = STYLES[i].t; else s_timbre[r] = STYLES[i].t;
+                timbre_sauve();
+                printf("@voix style %u = %s (etirement %u %%, hauteur %u %%, environ %u Hz)\n", r, q, STYLES[i].t.e100, STYLES[i].t.pitch, 200 * STYLES[i].t.pitch / STYLES[i].t.e100);
+                return true;
+            }
+        printf("@voix styles :"); for (unsigned i = 0; i < sizeof STYLES / sizeof STYLES[0]; i++) printf(" %s", STYLES[i].nom);
+        printf(" ; actuels : neutre %u/%u, Bleu %u/%u, Spykorbe %u/%u\n", s_timbre[0].e100, s_timbre[0].pitch, s_timbre[1].e100, s_timbre[1].pitch, s_timbre[2].e100, s_timbre[2].pitch);
         return true;
     }
     if (!strncmp(line, "dis", 3) && line[3] >= '0' && line[3] <= '2' && line[4] == '=') {   /* dis1=…, dis2=… */
