@@ -30,7 +30,9 @@ typedef struct {
     unsigned seen, ready;
 } OrbWorld;
 static EXT_RAM_BSS_ATTR OrbWorld wm;   /* PSRAM: ~1.3 KB off internal RAM */
-static float orb_lr_wm = .1f, orb_surp_ema = .1f;   /* weights.py: réglables en direct (>w.*) */
+static float orb_lr_wm = .1f, orb_surp_ema = .1f;
+/* 23/12 nuit : référence « moyenne » du modèle matériel, à côté de wm (dont la taille ne change pas). */
+static float wm_mu[WM_C], wm_merr[WM_C]; static bool wm_mu_ok;   /* weights.py: réglables en direct (>w.*) */
 
 static void wm_step(OrbWorld *m, const float pose[4], const float rates[11], const float now_in[WM_C]) {
     float now[WM_C];
@@ -42,6 +44,7 @@ static void wm_step(OrbWorld *m, const float pose[4], const float rates[11], con
         for (int j = 0; j < WM_C; j++) {
             if (!isfinite(now_in[j])) continue;   /* snn_wm.py: non mesuré, rien à apprendre */
             float d = now[j] - m->prev[j], em = now[j] - m->next[j];
+            { float e = now[j] - wm_mu[j]; wm_merr[j] += .02f * (e * e - wm_merr[j]); wm_mu[j] += .01f * e; }
             s += fminf(em * em / (m->err_mix[j] + 1e-6f), 9.f);   /* snn_wm.py: terme plafonné */
             ns++;
             m->err_mix[j] += .02f * (em * em - m->err_mix[j]);
@@ -67,6 +70,7 @@ static void wm_step(OrbWorld *m, const float pose[4], const float rates[11], con
         if (m->seen >= 16 && ns) m->surprise += orb_surp_ema * (s / ns - m->surprise);   /* not while the averages start at 0 */
         if (m->seen < 1000000) m->seen++;
     } else { memset(m->lag, 0, sizeof m->lag); m->surprise = 1; }
+    if (!wm_mu_ok) { memcpy(wm_mu, now, sizeof now); wm_mu_ok = true; }
     m->x[0] = .1f;
     memcpy(m->x + 1, rates, 11 * sizeof(float));
     memcpy(m->x + 12, pose, 4 * sizeof(float));
@@ -88,6 +92,9 @@ static void wm_step(OrbWorld *m, const float pose[4], const float rates[11], con
            worse than hold (its cost includes preemption by Muse's tasks, which nothing here predicts). */
         m->cand[j] = sw > 0 ? orb_clip(sx / sw) : now[j];
         m->next[j] = m->err_cand[j] <= m->err[j][0] ? m->cand[j] : now[j];
+        /* 23/12 nuit : jamais pire que la moyenne non plus. Mesuré : sur ces canaux la moyenne bat souvent la
+           persistance ; si ni le mélange ni la persistance ne la battent, on prédit la moyenne. */
+        if (m->seen >= 64 && wm_merr[j] < m->err_cand[j] && wm_merr[j] < m->err[j][0]) m->next[j] = orb_clip(wm_mu[j]);
         m->prev[j] = now[j];
         m->now[j] = now[j];
     }
@@ -418,9 +425,16 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
     }
 #endif
     if (++ticks % 128 == 0) {
-        char s[128]; int n = 0;
-        for (int j = 0; j < WM_C && n < (int)sizeof(s) - 8; j++) n += snprintf(s + n, sizeof(s) - n, " %+.2f", wm.skill[j]);
-        ESP_LOGI("spykorbe", "world skill%s surprise=%.2f", s, wm.surprise);
+        /* 23/12 nuit : un canal qui ne bouge pas s'affiche « . » (il n'y a rien à prévoir : Wi-Fi coupé, mémoire fixe) ;
+           le score est pris contre la meilleure des deux références, persistance et moyenne. */
+        char s[128]; int n = 0, mv = 0, won = 0; float E = 0, B = 0;
+        for (int j = 0; j < WM_C && n < (int)sizeof(s) - 8; j++) {
+            float b = wm.err[j][0] < wm_merr[j] ? wm.err[j][0] : wm_merr[j];
+            if (wm.err[j][0] < 1e-9f) { n += snprintf(s + n, sizeof(s) - n, "    . "); continue; }
+            mv++; E += wm.err_mix[j]; B += b; won += wm.err_mix[j] < b;
+            n += snprintf(s + n, sizeof(s) - n, " %+.2f", b > 1e-9f ? 1 - wm.err_mix[j] / b : 0);
+        }
+        ESP_LOGI("spykorbe", "world skill vs best(persistence, mean)%s | %d moving, won %d, pooled %+.3f surprise=%.2f", s, mv, won, B > 0 ? 1 - E / B : 0, wm.surprise);
     }
 }
 

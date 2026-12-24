@@ -189,6 +189,8 @@ bool muse_input_line_wireless(void);
  * talk". Set before the release is posted; taken once. */
 void muse_input_note_touch_tap(void);
 bool muse_input_take_touch_tap(void);
+void muse_input_note_key_press(void);   /* la double tape de l'écran vaut un appui de la touche */
+uint32_t muse_input_key_press_ms(void);   /* esp_timer, ms : dernier appui de la touche (pas de l'écran) */
 /* Settings > Talk applies: the board has a talk key and the
  * home's screen hold region. */
 bool muse_input_talk_choice(void);

@@ -1560,6 +1560,17 @@ static void too_short(const char *hint)
 /* SpykOrbe 23/12 : Muse injoignable, le Bleu répond avec sa voix locale (main/bleu.c, main/voix.c). */
 __attribute__((weak)) bool bleu_hors_ligne(void) { return false; }
 __attribute__((weak)) bool bleu_muse_coupee(void) { return false; }
+/* SpykOrbe (main/ecoute.c) : sans Muse, la carte écoute elle-même une vingtaine de demandes en français. */
+__attribute__((weak)) bool bleu_ecoute_prete(void) { return false; }
+__attribute__((weak)) bool bleu_ecoute_force(void) { return false; }   /* enrôlement en cours : l'appui est pour la carte */
+__attribute__((weak)) bool bleu_voix_occupee(void) { return false; }
+__attribute__((weak)) void bleu_taire(void) {}
+extern void bleu_prof_texte(const char *t);   /* muse_chat_link.c (vide), main/ecoute.c */
+__attribute__((weak)) void bleu_prof(const int16_t *pcm, size_t n) { (void)pcm; (void)n; }
+__attribute__((weak)) bool bleu_duo(void) { return false; }
+__attribute__((weak)) bool bleu_comprendre_sur(const int16_t *pcm, size_t n) { (void)pcm; (void)n; return false; }
+__attribute__((weak)) void bleu_duo_parle(void) {}
+__attribute__((weak)) void bleu_comprendre(const int16_t *pcm, size_t n) { (void)pcm; (void)n; }
 static const char *not_ready_reason(void)
 {
     if (bleu_muse_coupee()) return "Muse coupée";
@@ -2034,6 +2045,7 @@ static bool send_held(bool quiet)
         muse_state_set_mode(MUSE_MODE_THINKING);
         muse_state_set_caption("Sending saved note");
     }
+    bleu_prof_texte(NULL);
     muse_chat_turn_begin();
     size_t sent = 0;
     feed_t fed = feed_rest(h->pcm, h->frames, &sent, true, false, h->owner);
@@ -2054,6 +2066,7 @@ static bool send_held(bool quiet)
     }
     const char *caption;
     if (delivered || interrupted) {
+        if (delivered && !interrupted && !quiet) bleu_prof(h->pcm, h->frames);   /* SpykOrbe : Muse professeur */
         drop_oldest();
         s_next_send_us = 0;   /* the next one right away */
         s_send_backoff_us = RETRY_MIN_US;
@@ -2152,6 +2165,7 @@ static bool finish_note(void)
         if (fed) {
             interrupted = chat_reply(&delivered, "Sending voice note", true);
         }
+        if (delivered && !interrupted) bleu_prof(s_rec, s_rec_n);   /* SpykOrbe : le son et ce que Muse en a compris */
         if (delivered || interrupted || hands_free_off()) {
             drop_rec();   /* a hands-free note whose listening was turned off is never kept */
             return interrupted;
@@ -2178,13 +2192,115 @@ static bool finish_note(void)
  * Whether a press can record: Muse within reach, or (HOLD_NOTES) set up
  * with room to save the note. If not, the caption says why.
  */
+/* Écoute locale (SpykOrbe), pour main/ecoute.c. Un appui bref ou long convient :
+ *  - gardé enfoncé : la phrase finit au relâchement ;
+ *  - bref (relâché avant d'avoir parlé) : la carte écoute ensuite, jusqu'à 0,7 s de silence après la parole.
+ * La voix de la carte est coupée d'abord, pour qu'elle ne s'enregistre pas elle-même. 4,5 s au plus, rien n'est gardé. */
+#define ECOUTE_MAX (16000 * 9 / 2)
+#define ECOUTE_MAX_DUO (16000 * 12)   /* la phrase peut finir chez Muse : 12 s */
+#define ECOUTE_VOIX 8       /* 160 ms de voix cumulée : c'est de la parole, pas le clic de la touche */
+#define ECOUTE_SILENCE 35   /* 700 ms */
+static bool ecoute_voulue(void)
+{
+    return (bleu_ecoute_force() || bleu_muse_coupee() || !muse_chat_ready()) && bleu_ecoute_prete();
+}
+static bool ecoute_locale(bool appui)
+{
+    /* Muse + voix locale : la carte répond si elle est sûre d'elle, sinon la même phrase part à Muse, sans la redire. */
+    bool relais = bleu_duo() && !bleu_ecoute_force() && muse_chat_ready();
+    size_t cap = relais ? ECOUTE_MAX_DUO : ECOUTE_MAX;
+    int16_t *b = heap_caps_malloc(cap * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!b) return false;
+    bool parlait = bleu_voix_occupee(), lache = !appui, annule = false;
+    muse_mic_ring_set(true);
+    set_mode(MUSE_MODE_LISTENING);
+    muse_state_set_caption("%s", "J'écoute…");
+    bleu_taire();
+    for (int i = 0; i < 100 && bleu_voix_occupee(); i++) vTaskDelay(pdMS_TO_TICKS(10));
+    size_t n = 0;
+    int voix = 0, sil = 0, err = 0, saute = parlait ? 12 : 0;
+    float fond = -35.f, pic = -96.f;
+    while (n + MUSE_AUDIO_CHUNK <= cap && !atomic_load(&s_shutdown)) {
+        muse_input_event_t ev;
+        if (!lache) {
+            if (release_vs(INT64_MAX) == 0) {
+                lache = true;
+                if (voix >= ECOUTE_VOIX) {
+                    n = n > 3 * MUSE_AUDIO_CHUNK ? n - 3 * MUSE_AUDIO_CHUNK : n;   /* sans le clic */
+                    break;
+                }
+                n = 0; voix = sil = 0; saute = 3;   /* appui bref : on commence à écouter ici */
+            }
+        } else if (xQueuePeek(s_queue, &ev, 0) == pdTRUE && ev.type == MUSE_PTT_DOWN && !ev_synthetic(&ev)) {
+            annule = voix < ECOUTE_VOIX;   /* un nouvel appui remplace celui-ci */
+            break;
+        }
+        if (muse_audio_read(b + n, MUSE_AUDIO_CHUNK) != ESP_OK) {
+            if (++err > 50) break;
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
+        if (saute > 0) { saute--; continue; }
+        float db = muse_audio_dbfs(b + n, MUSE_AUDIO_CHUNK);
+        n += MUSE_AUDIO_CHUNK;
+        if (db < fond) fond = db < -75.f ? -75.f : db;
+        if (db > pic) pic = db;
+        if (db > fond + 10.f && db > -55.f) { voix++; sil = 0; }
+        else sil++;
+        if (lache && voix >= ECOUTE_VOIX && sil >= ECOUTE_SILENCE) break;
+    }
+    muse_mic_ring_set(false);
+    pre_reset();
+    go_idle("");
+    ESP_LOGI(TAG, "ecoute locale : %u ms, voix %d ms, fond %.0f dB, pic %.0f dB, erreurs micro %d%s", (unsigned)(n / 16), voix * 20,
+             fond, pic, err, annule ? ", remplacee" : "");
+    if (relais && !annule && voix >= ECOUTE_VOIX) {
+        if (n <= ECOUTE_MAX && bleu_comprendre_sur(b, n)) { heap_caps_free(b); return true; }
+#if HOLD_NOTES
+        if (muse_chat_ready() && s_held_count < HELD_MAX) {
+            drop_rec();
+            s_rec = b; s_rec_n = n; s_rec_owner = atomic_load(&s_notes_owner);
+            hold_rec(false);   /* la file des notes la fait partir au tour suivant et joue la réponse */
+            s_next_send_us = 0;
+            muse_state_set_caption("%s", "Je demande à Muse…");
+            ESP_LOGI(TAG, "relais : phrase confiee a Muse (%u ms)", (unsigned)(n / 16));
+            return true;
+        }
+#endif
+    }
+    if (!annule) bleu_comprendre(b, voix >= ECOUTE_VOIX ? n : 0);
+    heap_caps_free(b);
+    return true;
+}
+/* Appui court de la touche, ou double tape sur l'écran, quand la carte répond elle-même : elle écoute si elle a
+ * appris à le faire, sinon elle parle. False : ce geste n'est pas pour elle (Muse seule). */
+static bool geste_local(void)
+{
+    bool sans_muse = bleu_muse_coupee() || !muse_chat_ready();
+    if (!sans_muse && !bleu_duo() && !bleu_ecoute_force()) return false;
+    if ((bleu_ecoute_prete() || (!sans_muse && bleu_duo())) && ecoute_locale(false)) return true;
+    go_idle(sans_muse ? not_ready_reason() : "");
+    if (sans_muse) (void)bleu_hors_ligne(); else bleu_duo_parle();
+    return true;
+}
+/* Deux tapes sur l'écran en moins de 0,7 s. À appeler à chaque tape. */
+static bool double_tape(void)
+{
+    static int64_t avant;
+    bool d = avant && s_press_at_us - avant < 700000;
+    avant = d ? 0 : s_press_at_us;
+    if (d) ESP_LOGI(TAG, "double tape");
+    return d;
+}
 static bool can_record(void)
 {
     if (bleu_muse_coupee()) {   /* SpykOrbe : Muse coupée, rien n'est enregistré ni gardé pour plus tard */
+        if (ecoute_voulue() && ecoute_locale(false)) return false;
         go_idle("Muse coupée");
         (void)bleu_hors_ligne();
         return false;
     }
+    if (ecoute_voulue() && ecoute_locale(false)) return false;   /* Muse injoignable, ou enrôlement : la carte répond elle-même */
     if (!muse_wifi_connected()) {
         muse_wifi_apply();   /* retry now, not after the backoff */
     }
@@ -2207,6 +2323,7 @@ static bool can_record(void)
         s_next_send_us = 0;   /* the saved ones go first, right after */
     }
     s_rec_owner = atomic_load(&s_notes_owner);   /* the owner this recording is for */
+    bleu_prof_texte(NULL);   /* nouvelle note : la transcription d'avant ne la concerne pas */
     s_rec = heap_caps_malloc(MAX_FRAMES * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_rec) {
         ESP_LOGE(TAG, "no memory to keep a note");
@@ -3385,6 +3502,37 @@ static void voice_task(void *arg)
         }
         s_barge_owed = true;   /* this press is being decided: its touch-down's pause is ours to end */
         clip_drop_for_press();
+        /* SpykOrbe : la carte écoute elle-même (enrôlement, Muse coupée ou injoignable). Décidé avant les règles de
+         * Muse, qui jettent un appui bref. L'écran, lui, garde les siennes : un geste n'est pas une demande. */
+        if (!synthetic && ecoute_voulue()) {
+            uint32_t ecart = (uint32_t)(s_press_at_us / 1000) - muse_input_key_press_ms();
+            bool touche = ecart < 100 || ecart > UINT32_MAX - 100;
+            s_pre_fill = 0;
+            if ((touche && (!wake || bleu_ecoute_force())) || press_held()) {
+                pending_down = false;
+                muse_input_clear_call_pending(s_press_mark);
+                if (!ecoute_locale(true)) go_idle("Mémoire pleine, réessaie");
+                continue;
+            }
+            pending_down = false;
+            s_pre_fill = 0;
+            muse_input_clear_call_pending(s_press_mark);
+            if (muse_input_take_touch_tap() && !(double_tape() && geste_local())) { muse_state_make_happy(); go_idle(""); }
+            continue;
+        }
+        /* Rien d'appris et Muse absente ou coupée : la touche, même brève, fait au moins répondre la carte. */
+        if (!synthetic && !wake && (bleu_muse_coupee() || !muse_chat_ready())) {
+            uint32_t ecart = (uint32_t)(s_press_at_us / 1000) - muse_input_key_press_ms();
+            if (ecart < 100 || ecart > UINT32_MAX - 100) {
+                pending_down = false;
+                muse_input_clear_call_pending(s_press_mark);
+                if (!bleu_muse_coupee() && !muse_wifi_connected()) muse_wifi_apply();
+                go_idle(not_ready_reason());
+                bool dit = bleu_hors_ligne();
+                ESP_LOGI(TAG, "touche sans Muse : %s", dit ? "la carte repond" : "ecran seulement");
+                continue;
+            }
+        }
         bool ptt = muse_voice_ptt_enabled();
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
         /* The voice transport, picked at the press: the BLE client, the
@@ -3440,7 +3588,11 @@ static void voice_task(void *arg)
 #endif
             if (!hold_gate(buzz)) {
                 muse_input_clear_call_pending(s_press_mark);
-                if (muse_input_take_touch_tap()) {
+                uint32_t ecart = (uint32_t)(s_press_at_us / 1000) - muse_input_key_press_ms();
+                if (bleu_duo() && (ecart < 100 || ecart > UINT32_MAX - 100)) {   /* SpykOrbe : appui court, la carte ; long, Muse */
+                    (void)geste_local();
+                } else if (muse_input_take_touch_tap()) {
+                    if (double_tape() && geste_local()) continue;
                     /* A tap on the home's hold region (Screen or Both): the
                      * happy bounce, no hint. */
                     muse_state_make_happy();

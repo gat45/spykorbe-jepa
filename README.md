@@ -25,17 +25,24 @@ avec les apports du croisement `gat45/p4` / commits JEPA :
 - **SNN qui grandit** : `orb_boost()` quand le CPU reste libre (>40 % pendant 10 s, garde >30 %), `>orb.grow`.
 - **Page Mesures** (`muse_stats_tile.c`, `bleu_stats.h`) : CPU, RAM/PSRAM, température, batterie, neurones,
   croissance, gain JEPA, surprise, historique.
-- **Table 32 Mo** : `partitions_muse_175c_32mb.csv` ajoute `modeles` (16 Mo à `0x1000000`) sans déplacer
-  OTA/apps/files/mg_queue ; le pack `experts.bin` (~1,98 Mo) reste dans `files` (plafond actuel 2 Mio).
+- **Écoute locale sans Muse (DTW)** : `main/ecoute.c/h` + `outils/voix/` (`entraine_ecoute.py`,
+  `calibre_dtw.py`, `intentions.py`, `ecoute_entete.py`, `fabrique_voix.py`) — 22 demandes françaises par
+  enrôlement guidé (`>ecoute.apprends`, `>ecoute.apprends=NOM`, `>ecoute.oublie`, `>ecoute.gabarits`,
+  `>ecoute`, `>ecoute.essai`) ; 22/22 sur carte, 0/20 acceptée à tort ; le réseau CNN sur synthèses a été
+  testé négatif (7,5–13 % sur voix inconnue) et n'est pas livré.
+- **Voix enregistrée (280 phrases, 8,86 Mo)** dans la partition `modeles` ; 0 bafouillage, premier son 3–11 ms
+  pour les annonces ; touche d'écoute (appui bref/long), option Muse + voix locale.
+- **Table 32 Mo** : `firmware/partitions_muse_175c_32mb.csv` ajoute `modeles` (16 Mo à `0x1000000`) sans déplacer
+  OTA/apps/files/mg_queue ; scripts `projet/firmware/esp32s3-175/flash-table.ps1`, `flash-modeles.ps1`.
 - **Sécurité** : API locale **coupée par défaut** (`s_api = false`, opt-in `>api.on`/`bleu.api`),
   notes avec verrou + compactage + recherche `md.find`.
 - **Audio** : chaîne fixe HPF 700 Hz, compresseur −30 dBFS 4:1, makeup +20 dB, limiteur −1 dBFS
   (volume utilisateur inchangé), `spk.dsp`, `spk.stats`.
 
 ## Binaire
-- `firmware-bin/muse-gadget.bin` — SHA‑256 `71d11d61cc8fb820f08b82ca14322c1e2a14c3dfa739e3b48abbc38cf3cb1645`
-  (2 887 680 o), build `MUSE_WAKEWORD=1 tools/muse/board.sh build s3` sur la source copiée de `spykorbe`
-  (`e030e0e`, `s_api=false` dans cette copie) — **non flashé** (validation utilisateur requise).
+- `firmware-bin/muse-gadget.bin` — SHA‑256 `9f510cc9d8401ee73f99f6822e8dfe8506cd2816fa35041a310e10d3dc46c439`
+  (2 953 216 o), build `MUSE_WAKEWORD=1 tools/muse/board.sh build s3` sur la source copiée de `spykorbe`
+  (commit `da83e88`, `s_api=false` dans cette copie) — **non flashé** (validation utilisateur requise).
 - `firmware/` : source complète (dont `components/picotts`, `main/llm`, `voix.c/h`, `repertoire.h`,
   `partitions_muse_175c_32mb.csv`) ; `outils/experts/` : scripts + Q8 headers + `experts.bin` ;
   `voice-samples/` : échantillons Piper fr (Tom, Gilles, UPMC, MLS, Siwis) pour tester les timbres.

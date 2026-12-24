@@ -29,7 +29,19 @@ __attribute__((weak)) void bleu_llm_info(float *j, int *e, int *c) { *j = 0; *e 
 __attribute__((weak)) int bleu_voix_info(void) { return 0; }
 __attribute__((weak)) bool bleu_muse_active(void) { return true; }
 __attribute__((weak)) void bleu_muse_change(bool on) { (void)on; }
-static void muse_cb(lv_event_t *e) { (void)e; bleu_muse_change(!bleu_muse_active()); s_next_us = 0; }
+__attribute__((weak)) void bleu_muse_par(const char *qui) { (void)qui; }
+__attribute__((weak)) bool bleu_duo(void) { return false; }
+__attribute__((weak)) void bleu_duo_change(bool on) { (void)on; }
+/* Muse -> Muse + Bleu -> Bleu seul -> Muse */
+static void muse_cb(lv_event_t *e)
+{
+    (void)e;
+    bleu_muse_par("bouton de la page Mesures");
+    if (!bleu_muse_active()) { bleu_duo_change(false); bleu_muse_change(true); }
+    else if (!bleu_duo()) bleu_duo_change(true);
+    else { bleu_duo_change(false); bleu_muse_change(false); }
+    s_next_us = 0;
+}
 
 static lv_obj_t *label(const lv_font_t *f, uint32_t col, int x, int y, int w, lv_text_align_t al)
 {
@@ -147,10 +159,10 @@ void muse_stats_tile_tick(bool visible)
              s.neurones, s.base, s.pas, ll, eng ? "oui" : "non", v == 2 ? "parle" : v ? "locale" : "absente", wi, t, ba,
              up_s / 3600, up_s / 60 % 60);
     put(s_txt, b);
-    int on = bleu_muse_active();
+    int on = !bleu_muse_active() ? 0 : bleu_duo() ? 2 : 1;
     if (on != s_muse_shown) {
         s_muse_shown = on;
-        lv_label_set_text(s_muse_lbl, on ? "Muse : oui" : "Muse : non");
+        lv_label_set_text(s_muse_lbl, on == 2 ? "Muse + Bleu" : on ? "Muse" : "Bleu seul");
         muse_theme_set_style_bg_color(s_muse, lv_color_hex(on ? COL_BARRE : 0x3a3550), 0);
     }
 }

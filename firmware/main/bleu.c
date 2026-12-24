@@ -75,6 +75,7 @@ static void bleu_restore(void)
     if (nvs_get_i8(h, "wm", &v) == ESP_OK && (v==0 || v==1)) orb_set_wm(v);
     if (nvs_get_i8(h, "on", &v) == ESP_OK && (v==0 || v==1)) s_on = v;
     if (nvs_get_i8(h, "muse", &v) == ESP_OK && (v==0 || v==1)) bleu_muse_regle(v);
+    if (nvs_get_i8(h, "duo", &v) == ESP_OK && (v==0 || v==1)) bleu_duo_regle(v);
     if (nvs_get_i8(h, "voix", &v) == ESP_OK && (v==0 || v==1)) bleu_voix_regle(v);
     if (nvs_get_i8(h, "perso", &v) == ESP_OK && v>=0 && v<=2) atomic_store(&s_perso, (int)v);
     nvs_close(h);
@@ -131,6 +132,7 @@ bool bleu_accueil(void)
 }
 
 static const char *bleu_repertoire(unsigned reg);
+static const char *bleu_contexte(unsigned reg);
 static bool disponible(float *secs)
 {
     return atomic_load(&s_on) && !muse_state_asleep() && !muse_voice_in_call()
@@ -139,8 +141,10 @@ static bool disponible(float *secs)
         && muse_state_mode(secs) == MUSE_MODE_IDLE && !muse_state_hint_pending();
 }
 
+static void gout_tick(void);
 static void bleu_tick(uint32_t now)
 {
+    gout_tick();   /* une réaction à la dernière phrase ? */
     static unsigned cycle[3];
     static unsigned previous = 3;
     float secs = 0;
@@ -161,13 +165,18 @@ static void bleu_tick(uint32_t now)
         reg = rep.bleu > rep.spykorbe + .15f ? 1u : rep.spykorbe > rep.bleu + .15f ? 2u : 0u;
     }
     unsigned i = cycle[reg] % 3;
-    if (!disponible(&secs)) return;
+    if (bleu_ecoute_force() || !disponible(&secs)) return;   /* pas d'initiative pendant l'apprentissage */
     /* Sans Muse, il a sa propre voix : une fois sur trois la suggestion qui colle à la surprise, sinon son répertoire. */
     const char *phrase = proposals[reg][group][i];
     static unsigned n_dits;
-    if (!bleu_muse_joignable() && reg && n_dits++ % 3) phrase = bleu_repertoire(reg);
+    bool locale = !bleu_muse_joignable() || bleu_duo();
+    if (locale && reg) {
+        const char *c = bleu_contexte(reg);   /* l'état réel d'abord, s'il a quelque chose à dire */
+        if (c) phrase = c;
+        else if (n_dits++ % 3) phrase = bleu_repertoire(reg);
+    }
     muse_state_set_hint(phrase);
-    bool dit = !bleu_muse_joignable() && bleu_dire_reg(reg, phrase);
+    bool dit = locale && bleu_dire_reg(reg, phrase);
     muse_state_make_happy();
     cycle[reg]++;
     previous = group;
@@ -190,11 +199,89 @@ static void bleu_mesure(char *o, size_t n)
     }
     if (s.temp_c < 0 && k % 4 == 1) snprintf(o, n, "%u neurones actifs", s.neurones);
 }
+/* Pour ecoute.c : une mesure précise (2 batterie, 3 température, 4 neurones, 5 mémoire, autre : générale). */
+void bleu_mesure_de(int kind, char *o, size_t n)
+{
+    bleu_stats_t s; bleu_stats_get(&s);
+    switch (kind) {
+    case 2: if (s.batt_mv > 0) snprintf(o, n, "une batterie à %d,%d volts", s.batt_mv / 1000, s.batt_mv % 1000 / 100); else snprintf(o, n, "une batterie que je ne sais pas lire"); break;
+    case 3: if (s.temp_c >= 0) snprintf(o, n, "%d degrés", s.temp_c); else snprintf(o, n, "une température que je ne sais pas lire"); break;
+    case 4: snprintf(o, n, "%u neurones actifs, pour une base de %u", s.neurones, s.base); break;
+    case 5: snprintf(o, n, "%d kilo-octets de mémoire vive libre, et %d dans la grande mémoire", s.int_kb, s.psram_kb); break;
+    default: bleu_mesure(o, n); break;
+    }
+}
+int bleu_registre(void)
+{
+    int p = (int)atomic_load(&s_perso);
+    if (p) return p;
+    eg_rep_t rep; orb_persona_rep(&rep);
+    return rep.spykorbe > rep.bleu + .15f ? 2 : 1;
+}
+void bleu_registre_regle(int reg) { bleu_persona_set(reg); }
+const char *bleu_phrase_libre(unsigned reg) { return bleu_repertoire(reg); }
+/* Une phrase liée à l'état mesuré de la carte, ou NULL. Chaque situation au plus une fois par heure. */
+static const char *bleu_contexte(unsigned reg)
+{
+    static int64_t dit[CTX_N]; static unsigned crois_vu;
+    bleu_stats_t s; bleu_stats_get(&s);
+    int64_t t = esp_timer_get_time();
+    int c = -1;
+    if (s.batt_mv > 2500 && s.batt_mv < 3550) c = CTX_BATT_BASSE;
+    else if (s.temp_c >= 48) c = CTX_CHAUD;
+    else if (s.croissances > crois_vu) { c = CTX_CROISSANCE; crois_vu = s.croissances; }
+    else if (s.surprise > .6f) c = CTX_SURPRISE;
+    else if (s.surprise >= 0 && s.surprise < .03f && s.pas > 3000) c = CTX_CALME;
+    if (c < 0 || (dit[c] && t - dit[c] < 3600000000LL)) return NULL;
+    dit[c] = t;
+    return rep_ctx[reg == 2][c];
+}
 /* Une phrase du répertoire pour le registre reg (1 le Bleu, 2 Spykorbe), sans se répéter avant d'avoir tout dit. */
+/* Apprendre quoi dire (23/12 nuit). Chaque phrase spontanée du répertoire compte ses fois dites et ses réactions
+ * (une action de l'utilisateur, appui ou toucher, entre 1 et 20 s après la fin de la phrase). 7 fois sur 10 on choisit
+ * la phrase de meilleure moyenne a posteriori (réactions + 1) / (dites + 2), parmi 6 tirées au hasard ; 3 fois sur 10 on
+ * explore dans l'ordre. Mesure (>bleu.gout) : taux de réaction des choix appris contre celui des choix explorés.
+ * Gardé en NVS (« bleu/gout1 », « bleu/gout2 », 2 octets par phrase). */
+#define GOUT_MAX 160
+typedef struct { uint8_t dit, reac; } gout_t;
+static gout_t s_gout[3][GOUT_MAX];
+static struct { unsigned dit_appris, reac_appris, dit_explo, reac_explo, sauve; } s_gs;
+static struct { int reg, i; bool appris; int64_t fin_us; } s_attente = {.i = -1};
+static void gout_charge(void)
+{
+    static bool fait; if (fait) return; fait = true;
+    nvs_handle_t h;
+    if (nvs_open("bleu", NVS_READONLY, &h) != ESP_OK) return;
+    for (int r = 1; r <= 2; r++) { size_t n = sizeof s_gout[r]; nvs_get_blob(h, r == 1 ? "gout1" : "gout2", s_gout[r], &n); }
+    nvs_close(h);
+}
+static void gout_sauve(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("bleu", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_blob(h, "gout1", s_gout[1], sizeof s_gout[1]); nvs_set_blob(h, "gout2", s_gout[2], sizeof s_gout[2]);
+    nvs_commit(h); nvs_close(h); s_gs.sauve++;
+}
+/* Appelé à chaque tick : une réaction arrivée pendant la fenêtre de la dernière phrase lui est comptée. */
+static void gout_tick(void)
+{
+    if (s_attente.i < 0 || !s_attente.fin_us) return;
+    int64_t t = esp_timer_get_time(), depuis = t - s_attente.fin_us;
+    float idle = muse_state_idle_secs();
+    bool reac = depuis > 1000000 && idle * 1e6f < (float)(depuis - 1000000) && depuis < 21000000;
+    if (!reac && depuis < 21000000) return;
+    gout_t *g = &s_gout[s_attente.reg][s_attente.i];
+    if (reac) { if (g->reac < 255) g->reac++; if (s_attente.appris) s_gs.reac_appris++; else s_gs.reac_explo++; }
+    ESP_LOGI(TAG, "goût : phrase %d du registre %d, %s (%s)", s_attente.i, s_attente.reg, reac ? "réaction" : "sans réaction", s_attente.appris ? "choix appris" : "exploration");
+    s_attente.i = -1;
+    if (reac && (s_gs.reac_appris + s_gs.reac_explo) % 5 == 0) gout_sauve();
+}
+void bleu_parole_finie(void) { if (s_attente.i >= 0 && !s_attente.fin_us) s_attente.fin_us = esp_timer_get_time(); }   /* voix.c */
 static const char *bleu_repertoire(unsigned reg)
 {
     static char t[300], m[120];
     static unsigned tour[3], pas[3];
+    gout_charge();
     const bool sp = reg == 2;
     const unsigned n_rep = sp ? REP_N(rep_soutenu) : REP_N(rep_bleu);
     const unsigned n_per = sp ? REP_N(eg_perso_spykorbe) : REP_N(eg_perso_bleu);
@@ -202,6 +289,22 @@ static const char *bleu_repertoire(unsigned reg)
     if (!pas[reg]) pas[reg] = 7 + esp_random() % 10;   /* pas premier avec total : on visite tout */
     while (total % pas[reg] == 0 || pas[reg] % total == 0) pas[reg]++;
     unsigned i = (tour[reg] += pas[reg]) % total;
+    bool appris = reg <= 2 && total <= GOUT_MAX && esp_random() % 10 < 7;
+    if (appris) {
+        float best = -1; unsigned bi = i;
+        for (int k = 0; k < 6; k++) {
+            unsigned c = esp_random() % total; const gout_t *g = &s_gout[reg][c];
+            float v = (g->reac + 1.f) / (g->dit + 2.f) + (esp_random() % 1000) * 1e-6f;
+            if (v > best) { best = v; bi = c; }
+        }
+        i = bi;
+    }
+    if (reg <= 2 && i < GOUT_MAX) {
+        if (s_gout[reg][i].dit < 255) s_gout[reg][i].dit++;
+        if (s_gout[reg][i].dit == 255 || s_gout[reg][i].reac == 255) for (unsigned k = 0; k < GOUT_MAX; k++) { s_gout[reg][k].dit /= 2; s_gout[reg][k].reac /= 2; }
+        if (appris) s_gs.dit_appris++; else s_gs.dit_explo++;
+        s_attente.reg = (int)reg; s_attente.i = (int)i; s_attente.appris = appris; s_attente.fin_us = 0;
+    }
     if (i < n_rep) return sp ? rep_soutenu[i] : rep_bleu[i];
     i -= n_rep;
     if (i < n_per) return (sp ? eg_perso_spykorbe : eg_perso_bleu)[i].text;
@@ -260,9 +363,18 @@ bool bleu_console(const char *line)
         accueil_actif=true;
     } else if (!strcmp(line, "bleu.accueil=off")) {
         accueil_actif=false;
+    } else if (!strcmp(line, "bleu.gout")) {
+        gout_charge();
+        unsigned r1 = 0, d1 = 0, r2 = 0, d2 = 0;
+        for (int k = 0; k < GOUT_MAX; k++) { d1 += s_gout[1][k].dit; r1 += s_gout[1][k].reac; d2 += s_gout[2][k].dit; r2 += s_gout[2][k].reac; }
+        printf("@bleu.gout appris: %u dites, %u reactions (%.0f %%) | exploration: %u dites, %u reactions (%.0f %%) | memoire NVS bleu: %u/%u, spykorbe: %u/%u, sauvegardes=%u\n",
+               s_gs.dit_appris, s_gs.reac_appris, s_gs.dit_appris ? 100.f * s_gs.reac_appris / s_gs.dit_appris : 0.f,
+               s_gs.dit_explo, s_gs.reac_explo, s_gs.dit_explo ? 100.f * s_gs.reac_explo / s_gs.dit_explo : 0.f, r1, d1, r2, d2, s_gs.sauve);
+        return true;
     } else if (!strcmp(line, "bleu.dis")) {   /* une phrase du répertoire, tout de suite */
         int reg = (int)atomic_load(&s_perso);
         const char *p = bleu_repertoire(reg ? (unsigned)reg : 1u);
+        s_attente.i = -1;   /* une phrase demandée à la console ne mesure pas le goût */
         printf("@bleu dis %s : %s\n", bleu_dire_reg((unsigned)(reg ? reg : 1), p) ? "ok" : "refus", p);
         return true;
     } else if (!strcmp(line, "bleu.now")) {
@@ -323,6 +435,7 @@ void bleu_ready(void)
 {
     bleu_restore();
     bleu_voix_depart();
+    bleu_ecoute_depart();
     /* Petite pile en PSRAM : la tâche ne touche ni flash ni cache désactivé (texte constant, bandeau). */
     if (xTaskCreatePinnedToCoreWithCaps(bleu_task, "bleu", 4096, NULL, 2, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         ESP_LOGW(TAG, "tâche non créée : le Bleu reste muet");

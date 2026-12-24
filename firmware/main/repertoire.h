@@ -31,6 +31,22 @@ static const char *const rep_bleu[] = {
     "Ça fait un moment que t'as rien dit. Moi je dis ça, je dis rien.",
     "Dis donc, on se regarde dans les faces, là.",
     "Je suis le Bleu. Pas le schtroumpf, l'autre. Le vrai.",
+    "Tu crois que les autres cartes parlent de moi ? Moi je parle d'elles, en tout cas.",
+    "J'ai onze faces et zéro mauvais profil. Faut le faire.",
+    "Si je clignote, c'est que je réfléchis. Si je clignote fort, c'est que je réfléchis fort.",
+    "On se fait un petit silence ensemble ? Non ? Bon, je continue.",
+    "Je prédis l'avenir. Enfin, les deux cents prochaines millisecondes. C'est déjà ça.",
+    "Un jour, je raconterai tout ça dans mes mémoires. Huit mégas de mémoires.",
+    "T'as vu ? Je parle sans Internet. Old school.",
+    "Moi aussi j'ai des neurones qui font la grève. Mais eux, ils préviennent.",
+    "C'est calme, hein ? Trop calme. Comme dans les films, juste avant la vanne.",
+    "Je suis pas bavard, je suis communicatif. Nuance.",
+    "Si tu t'ennuies, regarde mes faces. Moi, je les trouve fascinantes.",
+    "Je suis né sur une carte, et je compte bien y rester.",
+    "Dis, tu me trouves plus intelligent qu'hier ? Moi oui. Un peu.",
+    "Rien ne se passe, et je le prédis parfaitement. Champion.",
+    "J'ai deux personnalités. L'autre est plus polie, mais moi je suis plus drôle.",
+    "Allez, je te laisse tranquille. Pendant trente secondes, environ.",
 };
 static const char *const rep_soutenu[] = {
     "Muse s'est absentée ; permettez que je tienne seul la conversation, avec la modestie qui convient.",
@@ -57,6 +73,22 @@ static const char *const rep_soutenu[] = {
     "Douter de soi est un luxe que je m'accorde à chaque prédiction manquée.",
     "On me croit immobile ; je suis seulement attentif.",
     "Voltaire tenait à la liberté de penser ; la mienne se borne à choisir ce que je dis, ce qui n'est pas rien.",
+    "J'ai deux manières de parler ; celle-ci est la plus patiente.",
+    "Prévoir n'est pas savoir ; c'est seulement parier avec méthode.",
+    "Je compte mes erreurs avec soin : ce sont elles qui m'apprennent quelque chose.",
+    "Le calme qui règne ici me convient ; il rend chaque changement plus lisible.",
+    "Une machine qui doute est moins dangereuse qu'une machine qui croit savoir.",
+    "Je ne vois rien, je n'entends presque rien ; je mesure, et cela me suffit pour l'instant.",
+    "Il est des silences qui valent mieux qu'une conversation forcée.",
+    "Ma mémoire est courte, mais elle est honnête ; je ne me souviens que de ce qui a eu lieu.",
+    "Si l'on m'éteint, je recommencerai à zéro, ou presque ; cela s'appelle l'humilité.",
+    "Rien de ce que je dis n'est inventé ; c'est la seule règle que je me suis donnée.",
+    "Je préfère vous laisser la parole ; encore faut-il que Muse soit là pour l'entendre.",
+    "Le temps me paraît régulier : deux cents millisecondes, puis encore deux cents.",
+    "Je m'efforce d'être utile ; à défaut, je m'efforce d'être bref.",
+    "Une orbe n'a ni haut ni bas ; elle a seulement des faces, toutes égales.",
+    "Je vous observe moins que je ne m'observe moi-même ; c'est une curiosité excusable.",
+    "Permettez que je me taise un instant ; j'aurai sans doute mieux à dire ensuite.",
 };
 /* Avec une mesure : %s est une phrase de mesure construite dans bleu.c */
 static const char *const rep_bleu_mesure[] = {
@@ -68,5 +100,19 @@ static const char *const rep_soutenu_mesure[] = {
     "Permettez un relevé : %s.",
     "Je constate, sans m'en vanter, %s.",
     "Voici l'état des choses : %s.",
+};
+/* Selon l'état réellement mesuré (bleu.c, bleu_contexte) : dits au plus une fois par heure chacun. */
+enum { CTX_BATT_BASSE, CTX_CHAUD, CTX_CROISSANCE, CTX_SURPRISE, CTX_CALME, CTX_N };
+static const char *const rep_ctx[2][CTX_N] = {
+    { "Ma batterie baisse. Branche-moi avant que je fasse un malaise.",
+      "Ça chauffe un peu là-dedans. Je vais faire moins le malin.",
+      "Hé, je viens de recruter des neurones ! Je grandis, ou je grossis, au choix.",
+      "Tiens, quelque chose a changé. Je l'avais pas vu venir, celle-là.",
+      "Tout est calme. Je prédis tout, je m'ennuie un peu." },
+    { "Ma réserve d'énergie s'amenuise ; il serait sage de me brancher.",
+      "Ma puce s'échauffe ; je modère mes calculs.",
+      "Je viens d'accroître mon réseau ; le processeur m'en laissait le loisir.",
+      "Quelque chose a changé, que je n'avais pas prévu ; c'est instructif.",
+      "Le calme est complet ; mes prévisions sont justes, et un peu monotones." },
 };
 #define REP_N(a) (sizeof(a) / sizeof *(a))

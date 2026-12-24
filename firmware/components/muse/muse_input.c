@@ -377,6 +377,9 @@ void muse_input_touch_talk(bool pressed)
 }
 
 static atomic_bool s_touch_tap;
+static atomic_uint s_key_press_ms;   /* SpykOrbe : dernier appui de la touche elle-même, pas de l'écran */
+void muse_input_note_key_press(void) { atomic_store(&s_key_press_ms, (unsigned)(esp_timer_get_time() / 1000)); }
+uint32_t muse_input_key_press_ms(void) { return atomic_load(&s_key_press_ms); }
 
 void muse_input_note_touch_tap(void)
 {
@@ -2275,6 +2278,7 @@ static void input_task(void *arg)
             ESP_LOGI(TAG, "talk key:%s%s", ev & MUSE_BTN_TALK_PRESS ? " press" : "",
                      ev & MUSE_BTN_TALK_RELEASE ? " release" : "");
             if (ev & MUSE_BTN_TALK_PRESS) {
+                if (!s_up_touch) atomic_store(&s_key_press_ms, (unsigned)(esp_timer_get_time() / 1000));
                 muse_perf_talk_press();
             }
 #if !CONFIG_MUSE_BOARD_SENSECAP_WATCHER

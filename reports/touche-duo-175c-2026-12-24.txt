@@ -1,0 +1,19 @@
+# 1.75C (COM7), 24/12/2026 matin : touche de parole, annonces muettes, option Muse + voix locale.
+App muse-gadget.bin sha256 ca616c24... ; pack modeles crc32 24208ee3 (280 phrases, 8,86 Mo, 0 bafouillée).
+
+1. Apprentissage lancé par l'utilisateur, ancienne app : 8 appuis, 160 à 230 ms, tous jetés (« tap: under 250 ms »). 0 gabarit appris.
+2. Muse connectée (wifi=up ws=up) : PSRAM libre 812 à 959 Ko ; PicoTTS demandait 1100 Ko + 448 Ko : « insufficient memory »,
+   8 phrases sur 8 muettes. Défaut antérieur, invisible tant que le Wi-Fi était absent.
+   PicoTTS touche en réalité 105 à 173 Ko de ses 1100 Ko (octets jamais touchés : 927474, 985402, 994864, 970414).
+3. L'écriture des gabarits partait de la tâche voix (pile en PSRAM, « never writes flash ») : déplacée dans une tâche à pile interne
+   (pile libre 4000 octets). Risque lu dans le code, plantage non observé.
+4. Après correction, sans Muse, appuis simulés par la console (key=talk,MS : vrai chemin de la touche), son injecté (PicoTTS) :
+   - rien d'appris, appui 180 ms : la carte répond (phrase de 10,3 s, 0 coupure) ;
+   - appui 180 ms : appris, gardé en flash, 227 ms ; appui 1200 ms : appris, 217 ms ;
+   - micro réel, pièce calme : fond -73 dB, pic -51 à -64 dB, « rien entendu » (juste) ;
+   - annonces enregistrées : premier son 3 à 11 ms (2894 ms avant, PicoTTS) ;
+   - phrase quelconque refusée (DTW 16,98, seuil 9,00).
+5. Un essai réel de l'utilisateur capté au passage : 2480 ms, refusé (14,02, seuil 9,00) ; seul gabarit présent : ma voix d'essai.
+
+NON VERIFIE : reconnaissance avec la voix de l'utilisateur ; option duo avec Muse connectée (Wi-Fi absent pendant ces essais) ;
+double tape et bouton à trois positions (compilés, pas essayés) ; PicoTTS en mémoire réduite, Muse connectée.

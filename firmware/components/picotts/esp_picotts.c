@@ -21,6 +21,8 @@
 // Yep, that's 1.1MB needed by PicoTTS, not counting the resource files which
 // we access directly from flash.
 #define PICO_MEM_SIZE 1100000
+static const unsigned PICO_TAILLES[] = {PICO_MEM_SIZE, 950000, 850000, 780000, 720000, 660000};   /* SpykOrbe : la plus grande qui tient */
+static unsigned picoMemSize;
 
 #define PICOTASK_EXIT  0x0000001u
 
@@ -214,6 +216,12 @@ static void esp_pico_cleanup(void)
     picoSystem = NULL;
   }
 
+  if (picoMemArea)
+  {
+    unsigned vierge = 0;
+    for (unsigned i = 0; i < picoMemSize; i++) vierge += ((const uint8_t *)picoMemArea)[i] == 0xA5;
+    ESP_LOGI(tag, "memoire : %u octets, %u jamais touches", picoMemSize, vierge);
+  }
   free(picoMemArea);
   picoMemArea = NULL;
 
@@ -247,7 +255,9 @@ static bool init_locked(unsigned prio, picotts_output_fn cb, int core)
     ESP_LOGE(tag, "already initialized");
     return false;
   }
-  picoMemArea = heap_caps_malloc(PICO_MEM_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  for (unsigned i = 0; !picoMemArea && i < sizeof PICO_TAILLES / sizeof *PICO_TAILLES; i++)
+    picoMemArea = heap_caps_malloc(picoMemSize = PICO_TAILLES[i], MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (picoMemArea) memset(picoMemArea, 0xA5, picoMemSize);
   if (!picoMemArea)
   {
     ESP_LOGE(tag, "insufficient memory to initialize picotts");
@@ -262,7 +272,7 @@ static bool init_locked(unsigned prio, picotts_output_fn cb, int core)
       return false; \
     }
 
-  int ret = pico_initialize(picoMemArea, PICO_MEM_SIZE, &picoSystem);
+  int ret = pico_initialize(picoMemArea, picoMemSize, &picoSystem);
   PICO_INIT_CHECK("init failed");
 
   const void *ta = find_ta_bin_start();

@@ -179,6 +179,9 @@ static float orb_face_surp;   /* bleu.py: the faces' mean surprise, 0..2 */
 static float orb_lat[4];      /* persona.h: derniers latents GHA (4 axes sur 14 mesures) */
 static float orb_lr_fwm = .2f;   /* weights.py */
 static struct { float w[11][4], x[11][4], r[11], d[11], err[11], perr[11], gerr[11], lerr[11], gate[11], p[11]; int64_t t; float dt; unsigned seen; } fwm;
+/* 23/12 nuit : deuxième référence, la moyenne lente de chaque face (hors de fwm, dont la taille ne bouge pas).
+ * Mesuré : sur ces signaux, la moyenne prédit 2 fois mieux que la persistance ; battre la persistance seule ne prouve rien. */
+static float fwm_mu[11], fwm_merr[11];
 static void faces_step(OrbView *v) {
     int64_t now=esp_timer_get_time();
     float nbm[11], sum_surprise=0.f;
@@ -198,6 +201,9 @@ static void faces_step(OrbView *v) {
             float p=0, nx=1e-3f;
             for(int k=0;k<4;k++) { p+=fwm.w[f][k]*fwm.x[f][k]; nx+=fwm.x[f][k]*fwm.x[f][k]; }
             float e=d-p, eg=d-fwm.p[f], el=d-fwm.d[f];   /* raw, gated (what was shown), linear */
+            float em=d-(fwm_mu[f]-fwm.r[f]);   /* la moyenne d'avant ce pas */
+            fwm_merr[f]+=.05f*(em*em-fwm_merr[f]);
+            fwm_mu[f]+=.01f*(r-fwm_mu[f]);
             for(int k=0;k<4;k++) fwm.w[f][k]+=orb_lr_fwm*e*fwm.x[f][k]/nx;
             fwm.err[f]+=.05f*(e*e-fwm.err[f]);
             fwm.perr[f]+=.05f*(d*d-fwm.perr[f]);
@@ -206,14 +212,19 @@ static void faces_step(OrbView *v) {
             v->surprise[f]=fminf(2.f,fabsf(eg)/(sqrtf(fwm.perr[f])+.02f));
             sum_surprise+=v->surprise[f];   /* bleu.py */
             /* Confidence gate: the share of the change the model has earned, from its skill over
-               persistence; no skill, no change predicted (persistence). */
-            float sk=fwm.seen>=32 && fwm.perr[f]>1e-9f ? 1-fwm.err[f]/fwm.perr[f] : 0;
+               the BEST baseline (23/12 nuit : persistance ou moyenne, mesuré : la moyenne gagnait et la porte,
+               réglée sur la persistance seule, rendait la prédiction affichée pire que la moyenne). */
+            float best=fwm_merr[f]<fwm.perr[f] ? fwm_merr[f] : fwm.perr[f];
+            float sk=fwm.seen>=32 && best>1e-9f ? 1-fwm.err[f]/best : 0;
             fwm.gate[f]=sk<0 ? 0 : sk>1 ? 1 : sk;
         }
+        if(!fwm.seen) fwm_mu[f]=r;
         float x[4]={.1f, fwm.seen ? d : 0, nbm[f]-r, r};
         float p=0;
         for(int k=0;k<4;k++) { fwm.x[f][k]=x[k]; p+=fwm.w[f][k]*x[k]; }
-        float q=r+fwm.gate[f]*p;
+        /* Sans confiance, on retombe sur la meilleure référence (la moyenne si elle bat la persistance). */
+        float base=fwm.seen>=32 && fwm_merr[f]<fwm.perr[f] ? fwm_mu[f]-r : 0;
+        float q=r+fwm.gate[f]*p+(1-fwm.gate[f])*base;
         v->pred[f]=q<0 ? 0 : q>1 ? 1 : q;
         fwm.p[f]=v->pred[f]-r; fwm.d[f]=fwm.seen ? d : 0; fwm.r[f]=r;
     }
@@ -227,16 +238,17 @@ static void faces_step(OrbView *v) {
     v->dt_us=(unsigned)(fwm.dt<50000 ? 100000 : fwm.dt>500000 ? 500000 : fwm.dt);
     if(++fwm.seen%128==0) {
         /* 19/12 f: a face that does not move has no skill to show (was +1.00); pooled over moving faces. */
-        char s[120]; int n=0, moving=0; float P=0, G=0, R=0, L=0, g=0;
+        char s[120]; int n=0, moving=0; float P=0, G=0, R=0, L=0, g=0, M=0, B=0, Bk=0;
         for(int f=0;f<11;f++) {
             int mv=fwm.perr[f]>1e-6f;
-            float sk=mv ? 1-fwm.gerr[f]/fwm.perr[f] : 0;
-            if(mv) { moving++; P+=fwm.perr[f]; G+=fwm.gerr[f]; R+=fwm.err[f]; L+=fwm.lerr[f]; }
+            float best=fwm_merr[f]<fwm.perr[f] ? fwm_merr[f] : fwm.perr[f];
+            float sk=mv ? 1-fwm.gerr[f]/best : 0;   /* contre la meilleure des deux références */
+            if(mv) { moving++; P+=fwm.perr[f]; G+=fwm.gerr[f]; R+=fwm.err[f]; L+=fwm.lerr[f]; M+=fwm_merr[f]; B+=best; Bk+=fwm.gerr[f]<best; }
             g+=fwm.gate[f];
             if(n<(int)sizeof(s)-8) n+=snprintf(s+n,sizeof(s)-n,mv ? " %+.2f" : "   .  ",sk);
         }
-        ESP_LOGI("spykorbe","faces wm skill vs persistence (gated, per face):%s | pooled %d moving: gated=%+.3f raw=%+.3f linear=%+.3f gate=%.2f step=%ums",
-                 s,moving,P>0?1-G/P:0,P>0?1-R/P:0,P>0?1-L/P:0,g/11,v->dt_us/1000);
+        ESP_LOGI("spykorbe","faces wm skill vs best(persistence, mean) (gated, per face):%s | pooled %d moving: gated=%+.3f raw=%+.3f faces_won=%d/%d | vs persistence only: gated=%+.3f linear=%+.3f mean=%+.3f gate=%.2f step=%ums",
+                 s,moving,B>0?1-G/B:0,B>0?1-R/B:0,(int)Bk,moving,P>0?1-G/P:0,P>0?1-L/P:0,P>0?1-M/P:0,g/11,v->dt_us/1000);
     }
 }
 static void orb_worker(void *arg) {
@@ -430,7 +442,7 @@ static void orb_worker(void *arg) {
                     enum { RD=GK+4+1, RO=11 };
                     static float Wr[RD][RO], Pr[RD][RD], php[RD], rlp[RO], nlp[RO], rtp[RO];
                     static int rinit, rhave; static int64_t rlast_us, rlog;
-                    static double s_r, s_n, s_p, S_r, S_n, S_p; static unsigned rn, rres; static uint32_t rus;
+                    static double s_r, s_n, s_p, S_r, S_n, S_p, s_m, S_m; static float rmu[11]; static bool rmu_ok; static unsigned rn, rres; static uint32_t rus;
                     int64_t r0=esp_timer_get_time();
                     const float lam=.999f;
                     if(!rinit) { for(int i=0;i<RD;i++) for(int j=0;j<RD;j++) Pr[i][j]=i==j ? 10 : 0; rinit=1; }
@@ -451,7 +463,8 @@ static void orb_worker(void *arg) {
                     if(rhave && out.t_us-rlast_us<=1000000) {
                         float Px[RD], den=lam;
                         for(int f=0;f<RO;f++) { float a=rlp[f]-out.rates[f], b=nlp[f]-out.rates[f], c=rtp[f]-out.rates[f];
-                            s_r+=a*a; s_n+=b*b; s_p+=c*c; }
+                            s_r+=a*a; s_n+=b*b; s_p+=c*c;
+                            float m=rmu[f]-out.rates[f]; s_m+=m*m; rmu[f]-=.01f*m; }   /* référence : la moyenne d'avant ce pas */
 #if 0   /* 20/12 m: current RLS no longer learns */
                         for(int i=0;i<RD;i++) { float v=0; for(int j=0;j<RD;j++) v+=Pr[i][j]*php[j]; Px[i]=v; den+=php[i]*v; }
                         if(!isfinite(den) || den<=0) goto rls_reset;
@@ -470,19 +483,23 @@ static void orb_worker(void *arg) {
                         (void)Px; (void)den;
                         rn++;
                     }
+                    if(!rmu_ok) { for(int f=0;f<RO && f<11;f++) rmu[f]=out.rates[f]; rmu_ok=true; }
                     for(int f=0;f<RO;f++) { float v=0; for(int i=0;i<RD;i++) v+=ph[i]*Wr[i][f]; rlp[f]=v;
                         nlp[f]=out.pred[f]; rtp[f]=out.rates[f]; }
                     memcpy(php,ph,sizeof php); rhave=1; rlast_us=out.t_us;
                     rus+=(uint32_t)(esp_timer_get_time()-r0);
                     if(!rlog) rlog=r0+10000000LL;
                     if(r0>=rlog) {
-                        S_r+=s_r; S_n+=s_n; S_p+=s_p;
+                        S_r+=s_r; S_n+=s_n; S_p+=s_p; S_m+=s_m;
+                        { double b=s_m<s_p ? s_m : s_p, B=S_m<S_p ? S_m : S_p;
+                          orb_ring_printf("rls 10s vs best(persistence, mean): lag1=%+.3f nlms=%+.3f mean_vs_persistence=%+.3f; since boot lag1=%+.3f nlms=%+.3f",
+                                 b>0 ? 1-rl1.s10/b : 0, b>0 ? 1-s_n/b : 0, s_p>0 ? 1-s_m/s_p : 0, B>0 ? 1-rl1.S/B : 0, B>0 ? 1-S_n/B : 0); }
                         rl1.S+=rl1.s10;
                         orb_ring_printf("rls 10s (%u steps, lag1 %uus/step, resets %u, block %uus/step): skill vs persistence lag1=%+.3f nlms=%+.3f; since boot lag1=%+.3f nlms=%+.3f",
                                  rn,rn ? (unsigned)(rl1.us/rn) : 0,rl1.resets+rres,rn ? (unsigned)(rus/rn) : 0,
                                  s_p>0 ? 1-rl1.s10/s_p : 0,s_p>0 ? 1-s_n/s_p : 0,S_p>0 ? 1-rl1.S/S_p : 0,S_p>0 ? 1-S_n/S_p : 0);
                         rl1.s10=0; rl1.us=0;
-                        s_r=s_n=s_p=0; rn=0; rus=0; rlog=r0+10000000LL;
+                        s_r=s_n=s_p=s_m=0; rn=0; rus=0; rlog=r0+10000000LL;
                     }
                 }
                 ORB_PH_ADD(ph_rls, esp_timer_get_time()-ph_t1); if(xPortGetCoreID()==ph_core1) ph_cyc[2]+=esp_cpu_get_cycle_count()-ph_c1; else ph_mig++; ph_cn+=xPortGetCoreID();

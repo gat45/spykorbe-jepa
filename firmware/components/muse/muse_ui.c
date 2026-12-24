@@ -1434,13 +1434,13 @@ static void build_button_icons(lv_obj_t *face)
     lv_obj_align(s_aux_icon, a->align, a->x, a->y);
 }
 
-#ifdef CONFIG_MUSE_BOARD_WAVESHARE_S3_18
+#if defined CONFIG_MUSE_BOARD_WAVESHARE_S3_18 || defined CONFIG_MUSE_BOARD_WAVESHARE_S3_175C
 static void orb_double_tap_release(lv_timer_t *t) { (void)t; muse_input_touch_talk(false); }
 #endif
 static void on_canvas_clicked(lv_event_t *e)
 {
     (void)e;
-#ifdef CONFIG_MUSE_BOARD_WAVESHARE_S3_18
+#if defined CONFIG_MUSE_BOARD_WAVESHARE_S3_18 || defined CONFIG_MUSE_BOARD_WAVESHARE_S3_175C
     {   /* s3_18.py: two taps within 400 ms = a tap of the talk key, which starts the Wi-Fi
            realtime call on this board (muse_voice.c: "starts at the press"). Press now, release
            120 ms later on an LVGL timer, as a finger would. */
@@ -1458,6 +1458,7 @@ static void on_canvas_clicked(lv_event_t *e)
                 lv_timer_t *t = lv_timer_create(orb_double_tap_release, 120, NULL);
                 if (!t) return;
                 lv_timer_set_repeat_count(t, 1);
+                muse_input_note_key_press();   /* SpykOrbe : la carte peut y répondre elle-même (muse_voice.c) */
                 muse_input_touch_talk(true);
             }
             return;

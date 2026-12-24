@@ -1,0 +1,114 @@
+# 1.75C (COM7), 24/12/2026 nuit — écoute locale, voix, world model. App 78b1517e, pack modeles crc32 8503f495.
+
+## 1. Réseau d'écoute appris sur synthèses (outils/voix/entraine_ecoute.py) : RÉSULTAT NÉGATIF, non livré
+Voix d'apprentissage : Gilles, Siwis, 21 locuteurs MLS ; test sur une voix jamais entendue.
+  1er essai (6044 synthèses) : 0 % des demandes comprises (tout classé « autre », 58 % des exemples).
+  Cause 1 (mon erreur) : noise_w forcé 0,6-0,9 ; MLS et Siwis sont calibrés pour 0,333 -> 73 % des synthèses MLS
+    et 42 % des Gilles bafouillent (> 0,2 s par phonème ; Siwis 0 %).
+  Cause 2 : sans ponctuation finale Gilles ne sait pas finir : « tu apprends quoi » 9,0-12,4 s, avec « ? » 0,9-1,0 s.
+  Cause 3 : 27 locuteurs MLS sur 125 seulement donnent >= 55 % de synthèses plausibles.
+  Après correction (3247 synthèses plausibles ; rejet Gilles 9 %, Siwis 6 %, MLS 29 %) :
+    test Siwis (jamais entendue) 12 %, Gilles 13 %, MLS inconnus 7,5 % ; apprentissage 100 %. Hasard 4,5 %.
+    Plus proche voisin : 7-9 %. Le réseau apprend les voix, pas les mots : trop peu de voix et de phrases.
+
+## 2. Écoute par enrôlement (DTW, main/ecoute.c) : livrée
+PC (outils/voix/calibre_dtw.py), 2 répétitions apprises, 3e testée :
+  Siwis propre 22/22, abîmée 10/22 ; Gilles propre 16/16, abîmée 10/16 (bruit 3-35 dB, écho, +-12 % hauteur).
+  écart entre 2 répétitions 5,6-6,1 ; phrase quelconque >= 10,9 de la plus proche demande -> seuil 1,6 x écart médian.
+Carte (>ecoute.essai : PicoTTS, 2 timbres appris, 3e testé, sans micro ni haut-parleur) :
+@ecoute.essai 44 gabarits appris, seuil 9.47
+@ecoute.essai salut -> salut (plus proche salut, 5.53 / 12.56, 150 ms) ok
+@ecoute.essai ca_va -> ca_va (plus proche ca_va, 5.46 / 12.90, 134 ms) ok
+@ecoute.essai qui -> qui (plus proche qui, 5.49 / 10.61, 130 ms) ok
+@ecoute.essai batterie -> batterie (plus proche batterie, 5.02 / 11.75, 133 ms) ok
+@ecoute.essai temperature -> temperature (plus proche temperature, 8.12 / 13.78, 217 ms) ok
+@ecoute.essai neurones -> neurones (plus proche neurones, 5.46 / 11.35, 197 ms) ok
+@ecoute.essai apprends -> apprends (plus proche apprends, 6.08 / 10.76, 83 ms) ok
+@ecoute.essai blague -> blague (plus proche blague, 5.48 / 13.07, 151 ms) ok
+@ecoute.essai pensee -> pensee (plus proche pensee, 5.53 / 17.12, 282 ms) ok
+@ecoute.essai tais_toi -> tais_toi (plus proche tais_toi, 5.22 / 11.98, 131 ms) ok
+@ecoute.essai parle -> parle (plus proche parle, 4.82 / 10.17, 89 ms) ok
+@ecoute.essai merci -> merci (plus proche merci, 5.31 / 12.34, 143 ms) ok
+@ecoute.essai au_revoir -> au_revoir (plus proche au_revoir, 5.14 / 11.53, 146 ms) ok
+@ecoute.essai mode_bleu -> mode_bleu (plus proche mode_bleu, 5.46 / 12.13, 171 ms) ok
+@ecoute.essai mode_soutenu -> mode_soutenu (plus proche mode_soutenu, 5.38 / 13.08, 274 ms) ok
+@ecoute.essai muse_on -> muse_on (plus proche muse_on, 5.88 / 14.38, 161 ms) ok
+@ecoute.essai muse_off -> muse_off (plus proche muse_off, 5.26 / 13.78, 62 ms) ok
+@ecoute.essai humeur -> humeur (plus proche humeur, 5.38 / 13.65, 101 ms) ok
+@ecoute.essai compliment -> compliment (plus proche compliment, 5.61 / 13.51, 155 ms) ok
+@ecoute.essai vexe -> vexe (plus proche vexe, 5.24 / 10.68, 80 ms) ok
+@ecoute.essai memoire -> memoire (plus proche memoire, 5.29 / 10.61, 205 ms) ok
+@ecoute.essai aide -> aide (plus proche aide, 7.78 / 14.31, 204 ms) ok
+@ecoute.essai autre -> refus (plus proche mode_bleu, 14.07 / 14.42, 221 ms) ok
+@ecoute.essai autre -> refus (plus proche compliment, 16.50 / 16.86, 227 ms) ok
+@ecoute.essai autre -> refus (plus proche temperature, 16.36 / 16.45, 277 ms) ok
+@ecoute.essai autre -> refus (plus proche aide, 14.34 / 15.95, 276 ms) ok
+@ecoute.essai autre -> refus (plus proche compliment, 13.96 / 14.48, 293 ms) ok
+@ecoute.essai autre -> refus (plus proche mode_bleu, 14.00 / 14.10, 308 ms) ok
+@ecoute.essai autre -> refus (plus proche blague, 14.79 / 14.84, 243 ms) ok
+@ecoute.essai autre -> refus (plus proche humeur, 11.70 / 14.02, 180 ms) ok
+@ecoute.essai autre -> refus (plus proche blague, 14.85 / 15.35, 350 ms) ok
+@ecoute.essai autre -> refus (plus proche aide, 15.19 / 15.24, 295 ms) ok
+@ecoute.essai autre -> refus (plus proche temperature, 12.77 / 14.89, 258 ms) ok
+@ecoute.essai autre -> refus (plus proche mode_soutenu, 16.19 / 17.01, 398 ms) ok
+@ecoute.essai autre -> refus (plus proche aide, 14.79 / 15.34, 270 ms) ok
+@ecoute.essai autre -> refus (plus proche neurones, 14.23 / 14.72, 199 ms) ok
+@ecoute.essai autre -> refus (plus proche temperature, 13.31 / 14.49, 133 ms) ok
+@ecoute.essai autre -> refus (plus proche mode_soutenu, 14.61 / 14.97, 286 ms) ok
+@ecoute.essai autre -> refus (plus proche temperature, 16.87 / 17.69, 286 ms) ok
+@ecoute.essai autre -> refus (plus proche aide, 13.30 / 14.93, 239 ms) ok
+@ecoute.essai autre -> refus (plus proche mode_bleu, 13.47 / 13.49, 170 ms) ok
+@ecoute.essai autre -> refus (plus proche aide, 14.17 / 15.52, 236 ms) ok
+@ecoute.essai fini : demandes 22/22 justes (100.0 %), 0 refusées ; phrases quelconques acceptées à tort 0/20 ; 203 ms par phrase ; seuil 9.47 ; 157 s
+
+## 3. Voix enregistrée (pack modeles reconstruit)
+Ancien pack : 233 phrases, s/phonème méd 0,089, 6 > 0,17, 1 > 0,25 (« Content ? Mes faces brillent, donc oui. » 9,5 s).
+Nouveau : 6 tirages au plus par phrase, durée plausible exigée : 0 bafouillage restant, méd 0,088, max 0,197, 0 > 0,25.
+Le Bleu remonté (22/25 au lieu de 47/50). Hauteur mesurée sur la carte (phrases différentes du 23/12) :
+  le Bleu « Bon, je cause tout seul… » 108 Hz, 0 coupure, premier son 20 ms ; Spykorbe « Muse est coupée… » 95 Hz, 0 coupure.
+
+## 4. World model après la correction (repli sur la moyenne, porte contre la meilleure base), 200 s après démarrage
+I (93213) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.269 nlms=+0.200 mean_vs_persistence=+0.469; since boot lag1=+0.440 nlms=+0.315
+I (103229) spykorbe: rls 10s vs best(persistence, mean): lag1=-0.268 nlms=+0.248 mean_vs_persistence=+0.187; since boot lag1=+0.371 nlms=+0.313
+I (105417) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): -0.00 -0.17   .     .   +0.01 -0.00   .     .   +0.00 -0.05   .   | pooled 6 moving: gated=-0.019 raw=-0.229 faces_won=2/6 | vs persistence only: gated=+0.573 linear=-2.005 mean=
+I (105440) spykorbe: world skill vs best(persistence, mean) -0.08 +0.00    .  +0.00    .     .     .  +0.08 +0.00 +0.00    .  | 6 moving, won 1, pooled +0.076 surprise=0.20
+I (113272) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.017 nlms=+0.009 mean_vs_persistence=+0.601; since boot lag1=+0.384 nlms=+0.297
+I (118236) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): -0.00 -0.00   .     .   +0.01 -0.00   .     .   +0.00 -0.00   .   | pooled 6 moving: gated=+0.002 raw=-0.276 faces_won=2/6 | vs persistence only: gated=+0.616 linear=-2.015 mean=
+I (118253) spykorbe: world skill vs best(persistence, mean) -0.01 +0.00    .  +0.00    .     .     .  +0.07 +0.00 -0.00    .  | 6 moving, won 1, pooled +0.071 surprise=0.11
+I (123249) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.112 nlms=+0.005 mean_vs_persistence=+0.611; since boot lag1=+0.365 nlms=+0.283
+I (131045) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): +0.00 -0.00   .     .   +0.03 +0.00   .     .   +0.00 -0.00   .   | pooled 6 moving: gated=+0.008 raw=-0.185 faces_won=1/6 | vs persistence only: gated=+0.611 linear=-1.924 mean=
+I (131061) spykorbe: world skill vs best(persistence, mean) -0.00    .     .  +0.00    .     .     .  +0.05 +0.00 +0.00    .  | 5 moving, won 1, pooled +0.044 surprise=0.24
+I (133254) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.066 nlms=+0.008 mean_vs_persistence=+0.605; since boot lag1=+0.354 nlms=+0.270
+I (143263) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.189 nlms=+0.071 mean_vs_persistence=+0.577; since boot lag1=+0.359 nlms=+0.256
+I (143858) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face):   .     .     .     .   +0.21   .     .     .   +0.01   .     .   | pooled 2 moving: gated=+0.145 raw=+0.331 faces_won=2/2 | vs persistence only: gated=+0.504 linear=-2.078 mean=
+I (143875) spykorbe: world skill vs best(persistence, mean) -0.00    .     .  +0.72    .     .     .  +0.19 +0.00 +0.00    .  | 5 moving, won 2, pooled +0.181 surprise=0.29
+W (153361) wifi:Haven't to connect to a suitable AP now!I (153363) spykorbe: rls 10s vs best(persistence, mean): lag1=-0.744 nlms=+0.246 mean_vs_persistence=+0.193; since boot lag1=+0.308 nlms=+0.256
+I (156659) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): -0.00 -0.00   .     .   +0.13 -0.00   .     .   -0.05 -0.00   .   | pooled 6 moving: gated=+0.023 raw=-0.041 faces_won=1/6 | vs persistence only: gated=+0.580 linear=-1.943 mean=
+I (156676) spykorbe: world skill vs best(persistence, mean) -0.02    .     .  +0.59    .     .     .  -0.03 +0.00 +0.00    .  | 5 moving, won 1, pooled -0.029 surprise=0.23
+I (163365) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.142 nlms=+0.037 mean_vs_persistence=+0.595; since boot lag1=+0.321 nlms=+0.247
+I (169471) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): -0.00 -0.00   .     .   +0.13 -0.00   .     .   -0.00 -0.00   .   | pooled 6 moving: gated=+0.033 raw=-0.123 faces_won=1/6 | vs persistence only: gated=+0.621 linear=-1.965 mean=
+I (169491) spykorbe: world skill vs best(persistence, mean) -0.00    .     .  +0.33    .     .     .  -0.02 +0.00 +0.00    .  | 5 moving, won 1, pooled -0.023 surprise=0.16
+I (173393) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.164 nlms=+0.036 mean_vs_persistence=+0.612; since boot lag1=+0.313 nlms=+0.238
+I (182282) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): +0.00 +0.00   .     .   +0.20 +0.00   .     .   -0.00 +0.00   .   | pooled 6 moving: gated=+0.051 raw=-0.049 faces_won=1/6 | vs persistence only: gated=+0.637 linear=-2.010 mean=
+I (182299) spykorbe: world skill vs best(persistence, mean) -0.00    .     .  +0.16    .     .     .  -0.07 +0.00 +0.00    .  | 5 moving, won 1, pooled -0.064 surprise=0.10
+I (183390) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.136 nlms=+0.048 mean_vs_persistence=+0.617; since boot lag1=+0.306 nlms=+0.231
+I (193434) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.194 nlms=+0.130 mean_vs_persistence=+0.569; since boot lag1=+0.317 nlms=+0.225
+I (195097) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face):   .     .     .     .   +0.38   .     .     .   +0.06   .     .   | pooled 2 moving: gated=+0.280 raw=+0.479 faces_won=2/2 | vs persistence only: gated=+0.507 linear=-2.078 mean=
+I (195113) spykorbe: world skill vs best(persistence, mean) -0.00    .     .  +0.83    .     .     .  -0.09 +0.00 +0.00    .  | 5 moving, won 1, pooled -0.080 surprise=0.30
+I (203401) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.209 nlms=+0.068 mean_vs_persistence=-0.332; since boot lag1=+0.417 nlms=+0.240
+I (213403) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.533 nlms=+0.354 mean_vs_persistence=+0.418; since boot lag1=+0.498 nlms=+0.273
+I (214402) spykorbe: world skill vs best(persistence, mean) -0.01    .     .  +0.82    .     .     .  -0.18 +0.00 -0.00    .  | 5 moving, won 1, pooled -0.177 surprise=0.02
+I (215799) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): -1.48 +0.46   .   +0.26 +0.89 -0.79 -0.04 -0.49 -0.51 -1.02 -0.53 | pooled 10 moving: gated=+0.344 raw=+0.429 faces_won=3/10 | vs persistence only: gated=+0.662 linear=-2.704 mea
+I (223601) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.247 nlms=+0.484 mean_vs_persistence=+0.127; since boot lag1=+0.466 nlms=+0.306
+W (233601) wifi:Haven't to connect to a suitable AP now!I (233602) spykorbe: rls 10s vs best(persistence, mean): lag1=+0.071 nlms=+0.347 mean_vs_persistence=+0.162; since boot lag1=+0.405 nlms=+0.310
+I (237601) spykorbe: world skill vs best(persistence, mean) -0.01    .     .  +0.08    .     .     .  -0.10 +0.00 +0.00    .  | 5 moving, won 1, pooled -0.095 surprise=0.02
+I (241400) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): +0.21 +0.03   .   +0.01 +0.25 +0.26 +0.18 +0.02 +0.49 +0.25   .   | pooled 9 moving: gated=+0.185 raw=+0.303 faces_won=9/9 | vs persistence only: gated=+0.552 linear=-2.414 mean=
+W (243602) wifi:Haven't to connect to a suitable AP now!I (243602) spykorbe: rls 10s vs best(persistence, mean): lag1=-0.031 nlms=+0.184 mean_vs_persistence=+0.464; since boot lag1=+0.358 nlms=+0.303
+I (253602) spykorbe: rls 10s vs best(persistence, mean): lag1=-0.092 nlms=+0.113 mean_vs_persistence=+0.586; since boot lag1=+0.328 nlms=+0.296
+I (260999) spykorbe: world skill vs best(persistence, mean) -0.01    .     .  +0.02    .     .     .  +0.14 +0.00 +0.00    .  | 5 moving, won 2, pooled +0.135 surprise=0.10
+I (263603) spykorbe: rls 10s vs best(persistence, mean): lag1=-0.112 nlms=+0.105 mean_vs_persistence=+0.529; since boot lag1=+0.312 nlms=+0.289
+I (267001) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): +0.17 +0.01   .   +0.00 +0.25 +0.00 -0.00 +0.00 +0.41 +0.00 -0.13 | pooled 10 moving: gated=+0.114 raw=+0.170 faces_won=8/10 | vs persistence only: gated=+0.573 linear=-2.244 mea
+I (273803) spykorbe: rls 10s vs best(persistence, mean): lag1=-0.103 nlms=+0.089 mean_vs_persistence=+0.576; since boot lag1=+0.297 nlms=+0.283
+I (284003) spykorbe: rls 10s vs best(persistence, mean): lag1=-0.087 nlms=+0.059 mean_vs_persistence=+0.634; since boot lag1=+0.281 nlms=+0.276
+I (284202) spykorbe: world skill vs best(persistence, mean) -0.00    .     .     .     .     .     .  -0.01 +0.00 +0.00    .  | 4 moving, won 0, pooled -0.012 surprise=0.06
+I (292602) spykorbe: faces wm skill vs best(persistence, mean) (gated, per face): +0.01 +0.07   .   +0.00 +0.06 +0.00 -0.00 +0.17 +0.02 +0.00 -0.00 | pooled 10 moving: gated=+0.037 raw=+0.056 faces_won=8/10 | vs persistence only: gated=+0.657 linear=-2.441 mea

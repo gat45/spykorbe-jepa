@@ -1213,6 +1213,8 @@ static void retract(const char *msg)
     }
 }
 
+/* SpykOrbe (main/ecoute.c) : ce que Muse a compris de la note, en entier ; elle sert de professeur à l'écoute locale. */
+__attribute__((weak)) void bleu_prof_texte(const char *t) { (void)t; }
 /* Handles a completed subscription row on the voice task. */
 static void on_row(row_t *r)
 {
@@ -1230,6 +1232,7 @@ static void on_row(row_t *r)
             char line[EV_TEXT];
             muse_chat_tail_words(heard, line, sizeof(line));
             emit(MUSE_CHAT_EV_HEARD, line);
+            bleu_prof_texte(heard);
             s_turn.heard = true;
         }
         return;

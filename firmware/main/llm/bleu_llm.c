@@ -3,7 +3,8 @@
  * Poids dans le pack en flash (bleu_pack.h), hors de l'application : copiés en PSRAM (~745 Kio) avec l'état KV
  * (~150 Kio) au premier usage, rendus par llm.free ou quand la voix a besoin de la place.
  * Console : >llm.check (vecteurs de référence Python, sans Engram), >llm.bench, >llm.gen=<texte>,
- * >llm.engram=on|off, >llm.free. Aide au texte seulement : Muse reste la voix. */
+ * >llm.engram=on|off, >llm.free. 
+ * >llm.dis ou la demande « raconte » : une histoire courte, dite par la voix locale (llm_conte.h). */
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -18,6 +19,11 @@
 #include "transformer_vectors.h"
 #include "llm_poids.h"
 #include "bleu_pack.h"
+#include "llm_conte.h"
+#include "../voix.h"
+#include "esp_log.h"
+#include "esp_random.h"
+#include "muse_state.h"
 extern int transformer_engram_on;
 extern const eng_poids_t *eng_p;
 void transformer_bind(const tr_poids_t *p);
@@ -70,7 +76,26 @@ static void llm_gen(const char *txt, int n_out) {
     printf("@llm gen engram=%d jetons_entree=%u jetons_sortie=%d us_entree=%lld jetons_par_s=%.1f texte=%s\n",
            transformer_engram_on, (unsigned)n, m, (long long)(t1 - t0), m ? m * 1e6 / (double)(t2 - t1) : 0, out);
 }
+/* Le modèle parle : histoire, puis mémoire rendue (PicoTTS en a besoin), puis voix. Un appui sur la touche l'interrompt. */
+static volatile int s_dis_reg = 1;
+static float c_alea(void) { return (esp_random() >> 8) / 16777216.f; }
+static bool c_stop(void) { return muse_state_mode(NULL) != MUSE_MODE_IDLE || !bleu_voix_active() || bleu_ecoute_force(); }
+extern const char *bleu_phrase_libre(unsigned reg);
+static void llm_dis(void) {
+    static char o[340]; int j = 0;
+    int64_t t0 = esp_timer_get_time();
+    bool pret = llm_charge(), ok = pret && conte((int)(esp_random() % CONTE_N), c_alea, c_stop, o, sizeof o, &j);
+    int64_t dt = esp_timer_get_time() - t0;
+    if (j) s_js = j * 1e6f / (float)dt;
+    llm_libere();
+    if (c_stop()) { ESP_LOGI("llm", "histoire interrompue"); return; }
+    for (int i = 0; i < 800 && bleu_voix_occupee(); i++) vTaskDelay(pdMS_TO_TICKS(10));
+    bool dit = bleu_dire_reg((unsigned)s_dis_reg, ok ? o : bleu_phrase_libre((unsigned)s_dis_reg));
+    ESP_LOGI("llm", "%s, %d jetons en %lld ms, voix %s : %s", ok ? "histoire" : pret ? "histoire ratee, phrase du repertoire" : "memoire insuffisante, phrase du repertoire",
+             j, (long long)(dt / 1000), dit ? "ok" : "refusee", ok ? o : "-");
+}
 static bool llm_run(const char *line) {
+    if (!strcmp(line, "llm.dis")) { llm_dis(); return true; }
     if (!strcmp(line, "llm.check")) { llm_check(); return true; }
     if (!strcmp(line, "llm.bench")) {
         for (int e = 0; e < 2; e++) { transformer_engram_on = e; llm_gen("Le petit chat", 40); }
@@ -95,6 +120,8 @@ bool bleu_llm_console(const char *line) {
     if (xTaskCreatePinnedToCore(llm_task, "llm", 12288, NULL, 2, NULL, 1) != pdPASS) { atomic_store(&s_busy, 0); printf("@llm erreur=tache\n"); }
     return true;
 }
+/* Demande « raconte » : le modèle travaille pendant que la voix annonce. */
+bool bleu_llm_raconte(int reg) { int z = atomic_load(&s_busy); s_dis_reg = reg == 2 ? 2 : 1; if (z) return false; bleu_llm_console("llm.dis"); return true; }
 /* La voix a besoin de ~1,1 Mio d'un seul bloc : rend la mémoire du modèle s'il ne travaille pas. */
 void bleu_llm_cede(void) {
     int z = 0;
