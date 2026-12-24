@@ -27,6 +27,8 @@
 static const char *TAG = "lettres";
 /* Mémoire : d'abord l'arène de la voix (réservée au démarrage, libre quand elle se tait), sinon le tas PSRAM. */
 static struct { char *base; size_t n, pris; } A;
+extern void *picotts_arene_prend(size_t *n) __attribute__((weak));   /* 1.75C : arène partagée voix/lettres */
+extern void picotts_arene_rend(void) __attribute__((weak));
 static void *prend(size_t n)
 {
     if (A.base) { n = (n + 15) & ~(size_t)15; if (A.pris + n > A.n) return NULL; void *p = A.base + A.pris; A.pris += n; return p; }
@@ -40,17 +42,24 @@ static struct {
     int ok, V, D, L, E, F, H, P; const char *sym[MAXV]; unsigned char lsym[MAXV];
     ten_t emb, pos, etat, porte, nf; couche_t c[MAXL];
     int16_t *K[MAXL], *Vc[MAXL]; float *Ks[MAXL], *Vs[MAXL]; int n;   /* cache d'attention en int16 + échelle par position */
-    const esp_partition_t *pt; void *buf[MAXL][2]; int charge[MAXL];   /* expert chargé par couche (-1 : aucun) */
+    const esp_partition_t *pt; FILE *sd; void *buf[MAXL][2]; int charge[MAXL];   /* expert chargé par couche (-1 : aucun) */
     unsigned lus;                                /* experts lus en flash pendant la dernière phrase */
     int ctx, partage, arene;                     /* choisis à chaque phrase selon la mémoire libre */
     unsigned psram_kb, bloc_kb;
     unsigned lettres, ms; float jet_s;
 } M;
 
-/* L'espace d'adressage de la flash est déjà pris (pack de voix) : on lit, on ne projette pas. */
+/* Lecture du modèle : partition « modeles » (1.75C, LMO_OFF) ou, si absente (S3-18), fichier SD
+   /sdcard/orbe/lettres.lmo. L'espace d'adressage de la flash est déjà pris (pack de voix) : on lit en place. */
+#define LMO_SD "/sdcard/orbe/lettres.lmo"
+static bool lmo_read(unsigned off, void *buf, size_t n)
+{
+    if (M.sd) { if (fseek(M.sd, (long)off, SEEK_SET) != 0) return false; return fread(buf, 1, n, M.sd) == n; }
+    return M.pt && esp_partition_read(M.pt, LMO_OFF + off, buf, n) == ESP_OK;
+}
 static unsigned lit_ten(unsigned off, ten_t *t)
 {
-    unsigned h[4]; if (esp_partition_read(M.pt, LMO_OFF + off, h, 16) != ESP_OK) return 0;
+    unsigned h[4]; if (!lmo_read(off, h, 16)) return 0;
     t->k = h[0]; t->r = h[1]; t->c = h[2]; t->s = NULL; t->d = NULL; off += 16; t->off = off;
     t->n = (t->k ? 4 * t->r : 0) + (t->k == 0 ? 4u * t->r * t->c : t->k == 1 ? t->r * t->c : t->r * t->c / 2);
     off += t->n; return off + ((16 - (off & 15)) & 15);
@@ -58,7 +67,7 @@ static unsigned lit_ten(unsigned off, ten_t *t)
 static bool charge_ten(ten_t *t, void *dst)
 {
     void *b = dst ? dst : prend(t->n);
-    if (!b || esp_partition_read(M.pt, LMO_OFF + t->off, b, t->n) != ESP_OK) { if (!dst) rend(b); return false; }
+    if (!b || !lmo_read(t->off, b, t->n)) { if (!dst) rend(b); return false; }
     t->s = t->k ? (const float *)b : NULL; t->d = (const char *)b + (t->k ? 4 * t->r : 0); return true;
 }
 static void decharge_ten(ten_t *t, bool possede) { if (possede && t->d) rend((void *)(t->s ? (const void *)t->s : t->d)); t->s = NULL; t->d = NULL; }
@@ -68,11 +77,19 @@ static int ouvre(void)
     M.ok = -1;
     const esp_partition_t *pt = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, 0x50, "modeles");
     unsigned h[16];
-    if (!pt || esp_partition_read(pt, LMO_OFF, h, 64) != ESP_OK || memcmp(h, "LMO1", 4)) { ESP_LOGW(TAG, "pas de modèle LMO1 à modeles+0x%X", LMO_OFF); return -1; }
+    bool par_flash = pt && pt->size >= LMO_OFF + 64u && esp_partition_read(pt, LMO_OFF, h, 64) == ESP_OK && !memcmp(h, "LMO1", 4);
+    if (par_flash) { M.pt = pt; M.sd = NULL; }
+    else {   /* S3-18 (pas de partition modeles) : le MoE LMO1 est sur la carte SD */
+        M.sd = fopen(LMO_SD, "rb"); M.pt = NULL;
+        if (!M.sd || fread(h, 1, 64, M.sd) != 64 || memcmp(h, "LMO1", 4)) {
+            if (M.sd) { fclose(M.sd); M.sd = NULL; }
+            ESP_LOGW(TAG, "pas de modèle LMO1 (ni modeles+0x%X, ni %s)", LMO_OFF, LMO_SD); return -1;
+        }
+    }
     unsigned taille = h[10];
-    if (h[2] > MAXV || h[4] > MAXL || h[5] > MAXE || LMO_OFF + taille > 0xF00000u) { ESP_LOGE(TAG, "en-tête refusé"); return -1; }
-    M.pt = pt; M.V = h[2]; M.D = h[3]; M.L = h[4]; M.E = h[5]; M.F = h[6]; M.H = h[7]; M.P = h[8];
-    static char alpha[1024]; if (h[12] > sizeof alpha || esp_partition_read(pt, LMO_OFF + 64, alpha, h[12]) != ESP_OK) return -1;
+    if (h[2] > MAXV || h[4] > MAXL || h[5] > MAXE || (par_flash ? LMO_OFF + taille > 0xF00000u : taille > 16u * 1024 * 1024)) { ESP_LOGE(TAG, "en-tête refusé"); return -1; }
+    M.V = h[2]; M.D = h[3]; M.L = h[4]; M.E = h[5]; M.F = h[6]; M.H = h[7]; M.P = h[8];
+    static char alpha[1024]; if (h[12] > sizeof alpha || !lmo_read(64, alpha, h[12])) return -1;
     const char *a = alpha + 2;   /* symbole 0 = fin (« \0 ») */
     M.sym[0] = ""; M.lsym[0] = 0;
     for (int i = 1; i < M.V; i++) { M.sym[i] = a; M.lsym[i] = strlen(a); a += M.lsym[i] + 1; }
@@ -85,7 +102,7 @@ static int ouvre(void)
     }
     if (p) p = lit_ten(p, &M.nf);
     if (!p || p > taille + 16) { ESP_LOGE(TAG, "tenseurs au-delà du fichier"); return -1; }
-    ESP_LOGI(TAG, "modèle LMO1 : V=%d D=%d L=%d E=%d F=%d, %u o en flash", M.V, M.D, M.L, M.E, M.F, taille);
+    ESP_LOGI(TAG, "modèle LMO1 : V=%d D=%d L=%d E=%d F=%d, %u o en %s", M.V, M.D, M.L, M.E, M.F, taille, par_flash ? "flash" : "SD");
     return M.ok = 1;
 }
 #define TRONC(X) X(&M.emb) X(&M.pos) X(&M.etat) X(&M.porte) X(&M.nf)
@@ -100,7 +117,7 @@ static void libere(void)
 #define D_(t) decharge_ten(t, 1);
     TRONC(D_)
     M.n = 0; M.partage = 0;
-    if (A.base) { A.base = NULL; A.n = A.pris = 0; picotts_arene_rend(); }
+    if (A.base) { A.base = NULL; A.n = A.pris = 0; if (picotts_arene_rend) picotts_arene_rend(); }
 }
 static unsigned tronc_octets(void)
 {
@@ -115,7 +132,7 @@ static bool alloue(void)   /* tronc en PSRAM (morceaux de 110 Ko au plus), cache
     /* Auto-réglage : PSRAM libre - réserve - tronc = budget ; un expert par couche si le budget le permet, sinon
      * un seul emplacement partagé (relu à chaque couche) ; le reste donne la longueur du contexte. */
     M.psram_kb = heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >> 10; M.bloc_kb = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) >> 10;
-    size_t an = 0; A.base = picotts_arene_prend(&an); A.n = an; A.pris = 0;
+    size_t an = 0; A.base = picotts_arene_prend ? picotts_arene_prend(&an) : NULL; A.n = an; A.pris = 0;
     /* 32 o d'arrondi par morceau (une trentaine de morceaux) */
     long budget = (A.base ? (long)an - 2048 : (long)M.psram_kb * 1024 - RESERVE) - tronc_octets();
     long exp1 = M.c[0].w1[0].n + M.c[0].w2[0].n, pos = (long)M.L * 2 * (2 * M.D + 4 * M.H);
@@ -224,11 +241,15 @@ int lettres_compose(const char *amorce, float reg, char *o, size_t cap, int max)
     if (max > M.ctx / 2) max = M.ctx / 2;   /* garde la moitié du contexte pour l'amorce */
     while (*s && M.n < M.ctx - max - 1) { x = code_lettre(&s); pas(x, reg, lo); }
     if (!M.n) { const char *sp = " "; pas(code_lettre(&sp), reg, lo); }
+    static uint8_t hist[32]; int hn = 0, hp = 0;   /* 32 dernières lettres : pénalité de répétition */
     for (int i = 0; i < max && M.n < M.ctx; i++) {
-        float mx = -1e30f, sm = 0; for (int v = 0; v < M.V; v++) { lo[v] /= 0.8f; if (lo[v] > mx) mx = lo[v]; }
-        for (int v = 0; v < M.V; v++) { lo[v] = expf(lo[v] - mx); sm += lo[v]; }
+        /* décodage : température 0,75, pénalité de répétition 1,4 sur les 32 dernières lettres, noyau à e^-5 */
+        float mx = -1e30f, sm = 0;
+        for (int v = 0; v < M.V; v++) { lo[v] /= 0.75f; if (v) { for (int h = 0; h < hn; h++) if (hist[h] == v) { lo[v] -= 1.4f; break; } } if (lo[v] > mx) mx = lo[v]; }
+        for (int v = 0; v < M.V; v++) { lo[v] = lo[v] < mx - 5.f ? 0.f : expf(lo[v] - mx); sm += lo[v]; }
         float r = (esp_random() / 4294967296.f) * sm; int c = 0; while (c < M.V - 1 && (r -= lo[c]) > 0) c++;
         if (c == 0) break;
+        hist[hp] = (uint8_t)c; hp = (hp + 1) & 31; if (hn < 32) hn++;
         if (k + M.lsym[c] + 1 < cap) { memcpy(o + k, M.sym[c], M.lsym[c]); k += M.lsym[c]; }
         nl++;
         if (nl >= 40 && (M.sym[c][0] == '.' || M.sym[c][0] == '!' || M.sym[c][0] == '?') && M.lsym[c] == 1) break;

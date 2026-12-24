@@ -47,3 +47,10 @@ Corrigé :
 - `main/lettres.c` (modèle LMO1 par lettres, lu dans `modeles+0xB00000`), `voix.c` (styles `origine…robot`, `voix.style`, timbre NVS, arène PicoTTS 1,1 Mo partagée), `esp_picotts.c`/`picotts.h` (arène), `bleu.c` (gestion arène), `bleu_outils.c` (descriptions raccourcies, `savoir_n`, `lettres_console`), `console-bleu.html` (boutons « Le Bleu parle (lettres) » et « Voix du Bleu »), `outils/carnet/lettres_moe.py`/`lettres_export.py`.
 - 1.75C reconstruit : `ad28418dc2241fab…` (non flashé sur COM7). Variante COM6 : `20284b56587bc629…` flashée (sa copie plus ancienne n'a pas `bleu.latent` ni les lettres, mais a la correction `constant`/métriques dans `orb.jepa`).
 - Nouveaux fichiers reçus `Spykorbe_Six_Code_Essais.zip` et `Spykorbe_Topologie_CV.pdf` : extraits sur `E:\temp\opencode\`, pas encore intégrés.
+
+## 10. S3-18 : SD et MoE LMO1 (25/12)
+- `lettres.c` : le MoE LMO1 est lu dans `modeles+0xB00000` sur 1.75C, ou à défaut dans `/sdcard/orbe/lettres.lmo` sur S3-18 (`lmo_read` commun, en-tête/tenseurs via fichier SD) ; arène PicoTTS optionnelle (symboles faibles) pour que la variante compile sans l'arène.
+- Décodage optimisé : température 0,75, pénalité de répétition 1,4 sur les 32 dernières lettres, noyau (seuil e^-5) — au lieu de température 0,8 plein vocabulaire.
+- Modèle le plus gros disponible : LMO1 d192/L4/E8/F384 = 718 657 paramètres denses + 4 718 592 paramètres experts (32 experts, 3 172 000 o), copié dans `firmware-bin/lettres.lmo` → à copier sur la SD sous `/sdcard/orbe/lettres.lmo` (le PC ne peut pas écrire la SD de la carte).
+- Variante reconstruite et flashée sur COM6 (`b4deb7ba…`) : `>lettres` répond `modele=non` sans le fichier SD (chemin SD compilé) ; dès que `lettres.lmo` est sur la carte, il se charge.
+- 1.75C reconstruit : `d8ed4cba…` (non flashé sur COM7).
