@@ -8,31 +8,44 @@
 #include <stdio.h>
 #include <string.h>
 #include "esp_heap_caps.h"
+#include "bleu_stats.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "bleu_culture.h"
 #include "bleu_stats.h"
-#include "savoir.h"
 #include "muse_motion.h"
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_voice.h"
 #include "voix.h"
+#include "savoir.h"   /* 24/12 : repris de la version DeepSeek (spykorbe-jepa d276cdb), 71 cartes */
 static const char *TAG = "outils";
 extern int bleu_registre(void), bleu_persona_get(void);
 extern void bleu_persona_set(int p);
 extern const char *bleu_phrase_libre(unsigned reg);
 extern void bleu_gout_info(unsigned *dites, unsigned *reactions);
 extern void bleu_jepa_read(float *skill, float *surprise, int *ready);
-extern void bleu_jepa_latent(float *z);
 extern void orb_persona_raw(float rates[11], float *face_surp, float *wm_surp, float lat[4]);
 extern int orb_monde_lit(float gain[11]);
 extern void bleu_ecoute_info(char *dem, size_t cap, unsigned *ex, unsigned *entendues, unsigned *comprises, const char **derniere, unsigned *de_muse);
 extern bool bleu_llm_texte(const char *debut, void (*fin)(void *, const char *, int, int), void *ctx);
 extern char *bleu_outil_banc(const char *json);
+extern const char *bleu_prof_lecon(unsigned *reste);
+__attribute__((weak)) int orb_liens(char *o, size_t cap, int max) { (void)max; return snprintf(o, cap, "absent"); }   /* avatar/liens.h */
+extern bool bleu_prof_actif(void);
+extern void bleu_ecoute_axes(unsigned *dem_ok, unsigned *dem_n, unsigned *prof_appris, unsigned *prof_vus, unsigned *phrases);
 extern unsigned bleu_outils_octets(unsigned *n);
+extern bool bleu_demande_nouvelle(const char *dit, const char *rep, int *ko);
+extern unsigned bleu_demandes_miennes(unsigned *apprises);
+extern int bleu_agent_repond(const char *t, char *o, size_t cap, const char **nom);
+extern int bleu_exam_phrase(const char *t, char *o, size_t cap);
+extern void bleu_exam_score(unsigned *n, unsigned *juste, unsigned *faux, unsigned *refus);
+extern bool bleu_exam_raz(void);
+__attribute__((weak)) int bleu_latent_texte(char *o, size_t cap) { return snprintf(o, cap, "absent"); }   /* avatar/bleu_jepa.h */
+extern unsigned orb_neurons(void);
+__attribute__((weak)) int orb_poids(const char *cmd, char *o, size_t cap) { (void)cmd; return snprintf(o, cap, "absent"); }   /* avatar/gov.h */
 
 const bleu_outil_t bleu_outils[] = {
     {"bleu.etat", "État mesuré de l agent local de la carte : neurones, JEPA, LLM, voix, écoute, registre, batterie, température, mémoire. Donner ces chiffres tels quels.", {0}, {0}},
@@ -46,9 +59,16 @@ const bleu_outil_t bleu_outils[] = {
     {"bleu.jepa", "Modèle prédictif JEPA : gain contre la meilleure prédiction naïve (négatif = moins bon), surprise, pas appris, évolution.", {0}, {0}},
     {"bleu.monde", "Modèle du matériel : ce que la carte prévoit d elle-même, canal par canal.", {0}, {0}},
     {"bleu.ecoute", "Demandes que la carte comprend sans Muse, avec le nombre d exemples appris de la voix du propriétaire.", {0}, {0}},
-    {"bleu.registre", "Lit ou choisit la personnalité de la carte.", {"mode"}, {"auto, bleu ou spykorbe ; vide = lire."}},
+    {"bleu.lecon", "Mode prof : lance une leçon d écoute. La carte dit la demande la moins apprise ; le propriétaire la répète deux fois, sa voix devient un exemple. Rend la demande et combien restent. Ne rien apprendre des réponses de Muse.", {0}, {0}},
+    {"bleu.liens", "Liens que la carte a trouvés elle-même entre ses signaux (faces du SNN, matériel, surprise, parole) : directs (ce qui annonce quoi une seconde après) et indirects (par un troisième signal). Corrélations mesurées, pas des causes.", {0}, {0}},
+    {"bleu.nouvelle_demande", "Apprend une demande de plus, choisie par le propriétaire : quand il dit « dit », la carte répond « reponse » avec sa voix locale, sans Muse. Seulement avec les mots du propriétaire. Ensuite il appuie et la dit deux fois. 32 au plus ; même « dit » : nouvelle réponse.", {"dit", "reponse"}, {"Ce que dit le propriétaire.", "Ce que la carte répond."}},
+    {"bleu.discute", "Parler à l agent local : Muse lui envoie un texte, il rend la demande qu il y reconnaît et la réponse qu il donnerait lui-même (sans rien dire tout haut).", {"texte"}, {"La phrase adressée à l agent."}},
+    {"bleu.latent", "L espace latent et les poids de la base commune JEPA, en nombres mesurés : les 8 axes latents (valeur, variance, les entrées qui les forment), le gain de prédiction par canal contre la meilleure référence naïve, la taille du réseau de l Orbe et sa précision (INT16/8/4/2).", {0}, {0}},
+    {"bleu.examen", "Examen que Muse fait passer. Avec phrase : la carte la fait dire par sa voix de synthèse, l écoute avec ce qu elle a appris et dit ce qu elle a compris : JUSTE, FAUX ou REFUS, score gardé. Sans phrase : le bulletin (score de l examen, demandes apprises, gain JEPA). raz=oui remet le score à zéro.", {"phrase", "raz"}, {"Une demande à faire comprendre, par exemple quelle est ta batterie.", "oui pour remettre le score à zéro."}},
+    {"bleu.poids", "Voir et modifier les poids appris. Sans bloc : résumé (taille, norme, min, max de chaque bloc). bloc seul : ses valeurs. bloc + ligne + colonne + valeur : écrit ce poids. valeur=raz : remet le bloc à zéro. Blocs : jepa.E, jepa.Et, jepa.P, jepa.H, orbe.w. Ne modifier que si le propriétaire le demande.", {"bloc", "ligne", "colonne", "valeur"}, {"jepa.E, jepa.Et, jepa.P, jepa.H ou orbe.w", "Numéro de ligne.", "Numéro de colonne.", "Nouvelle valeur, ou raz."}},
     {"bleu.savoir", "Base de connaissances de la carte : philosophie, eloquence, biais cognitifs, paradoxes, raisonnement. Donne definition, exemple et usage.",
      {"sujet", "dire"}, {"Terme ou question (ex. biais de confirmation, paradoxe du menteur, anaphore).", "on : la carte le dit aussi."}},
+    {"bleu.registre", "Lit ou choisit la personnalité de la carte.", {"mode"}, {"auto, bleu ou spykorbe ; vide = lire."}},
 };
 const int bleu_outils_n = sizeof bleu_outils / sizeof *bleu_outils;
 bool bleu_outil_connu(const char *nom)
@@ -76,6 +96,12 @@ static const char *texte(const cJSON *params, const char *k)
 {
     const cJSON *j = cJSON_IsObject(params) ? cJSON_GetObjectItemCaseSensitive(params, k) : NULL;
     return cJSON_IsString(j) && j->valuestring ? j->valuestring : "";
+}
+static const char *champ(const cJSON *params, const char *k, char *b, size_t n)   /* texte ou nombre */
+{
+    const cJSON *j = cJSON_IsObject(params) ? cJSON_GetObjectItemCaseSensitive(params, k) : NULL;
+    if (cJSON_IsNumber(j)) { snprintf(b, n, "%g", j->valuedouble); return b; }
+    return texte(params, k);
 }
 static void nombre(cJSON *o, const char *k, float v, float pas)   /* arrondi, et null si la mesure n'existe pas */
 {
@@ -184,7 +210,6 @@ static void jepa(cJSON *p, bool tout)
     float sk = 0, su = 0; int pret = 0; bleu_jepa_read(&sk, &su, &pret);
     cJSON_AddBoolToObject(p, "actif", s.jepa); cJSON_AddBoolToObject(p, "mesure_etablie", pret != 0);
     nombre(p, "gain_pourcent", sk * 100, .1f); nombre(p, "surprise", su, .001f); cJSON_AddNumberToObject(p, "pas_appris", s.pas);
-    { float z[8]; bleu_jepa_latent(z); cJSON *la = cJSON_AddArrayToObject(p, "latent"); for (int i = 0; la && i < 8; i++) cJSON_AddItemToArray(la, cJSON_CreateNumber(roundf(z[i] * 1000) / 1000.0)); }
     if (!tout || !s.n_hist) return;
     cJSON *a = cJSON_AddArrayToObject(p, "gain_pourcent_par_minute");
     for (int i = s.n_hist > 60 ? s.n_hist - 60 : 0; i < s.n_hist; i += 6) cJSON_AddItemToArray(a, cJSON_CreateNumber(s.hist[i] / 10.));
@@ -195,6 +220,8 @@ static void ecoute(cJSON *p, bool tout)
     bleu_ecoute_info(d, sizeof d, &ex, &n, &ok, &der, &mu);
     cJSON_AddNumberToObject(p, "exemples", ex); cJSON_AddNumberToObject(p, "entendues", n); cJSON_AddNumberToObject(p, "comprises", ok);
     cJSON_AddStringToObject(p, "derniere", der); cJSON_AddNumberToObject(p, "exemples_appris_de_muse", mu);
+    { unsigned a, b, c, e, ph; bleu_ecoute_axes(&a, &b, &c, &e, &ph); cJSON_AddBoolToObject(p, "mode_prof", bleu_prof_actif());
+      cJSON_AddNumberToObject(p, "demandes_apprises", a); cJSON_AddNumberToObject(p, "nb_demandes", b); cJSON_AddNumberToObject(p, "phrases_gardees", ph); }
     if (tout) cJSON_AddStringToObject(p, "demandes", d);
 }
 static cJSON *o_monde(void)
@@ -232,6 +259,11 @@ static cJSON *o_etat(void)
     if (s.cpu[0] >= 0) { cJSON *a = cJSON_AddArrayToObject(p, "charge_coeurs_pourcent"); for (int i = 0; i < 2; i++) cJSON_AddItemToArray(a, cJSON_CreateNumber(s.cpu[i])); }
     cJSON_AddNumberToObject(p, "memoire_interne_libre_ko", s.int_kb); cJSON_AddNumberToObject(p, "psram_libre_ko", s.psram_kb);
     cJSON_AddNumberToObject(p, "allumee_depuis_s", (double)(esp_timer_get_time() / 1000000));
+    { bleu_flash_t f; bleu_flash_bilan(&f); cJSON *fl = cJSON_AddObjectToObject(p, "flash_ko");   /* issue 14 : l'occupation réelle */
+      if (fl) { cJSON_AddNumberToObject(fl, "puce", f.puce / 1024); cJSON_AddNumberToObject(fl, "occupe", f.occupe / 1024); cJSON_AddNumberToObject(fl, "libre_dont_2e_appli", (f.puce - f.occupe) / 1024);
+                cJSON_AddNumberToObject(fl, "appli", f.app / 1024); cJSON_AddNumberToObject(fl, "nvs", f.nvs / 1024); cJSON_AddNumberToObject(fl, "nvs_total", f.nvs_total / 1024);
+                cJSON_AddNumberToObject(fl, "packs", f.packs / 1024); cJSON_AddNumberToObject(fl, "packs_place", f.packs_place / 1024);
+                cJSON_AddNumberToObject(fl, "llm_et_engram", f.llm / 1024); cJSON_AddNumberToObject(fl, "voix", f.voix / 1024); } }
     return res;
 }
 static cJSON *o_registre(const cJSON *params)
@@ -263,7 +295,7 @@ static cJSON *o_culture(const cJSON *params)
     heap_caps_free(t);
     return res;
 }
-static cJSON *o_savoir(const cJSON *params)
+static cJSON *o_savoir(const cJSON *params)   /* repris de la version DeepSeek */
 {
     const char *q = texte(params, "sujet"); if (!*q) q = texte(params, "terme");
     char *t = heap_caps_malloc(1400, MALLOC_CAP_SPIRAM);
@@ -282,8 +314,75 @@ cJSON *bleu_outil(const char *nom, const cJSON *params)
     if (!strcmp(nom, "bleu.dis")) return o_dis(params);
     if (!strcmp(nom, "bleu.monde")) return o_monde();
     if (!strcmp(nom, "bleu.culture")) return o_culture(params);
-    if (!strcmp(nom, "bleu.savoir")) return o_savoir(params);
     if (!strcmp(nom, "bleu.registre")) return o_registre(params);
+    if (!strcmp(nom, "bleu.savoir")) return o_savoir(params);
+    if (!strcmp(nom, "bleu.nouvelle_demande")) {
+        const char *d = texte(params, "dit"), *rp = texte(params, "reponse"); int k;
+        if (!*d || !*rp || strlen(rp) > 127) return erreur("bad_params", "dit et reponse (127 octets au plus) sont requis.");
+        if (!bleu_demande_nouvelle(d, rp, &k)) return erreur(k == -2 ? "plein" : "refus", k == -2 ? "32 demandes à toi déjà." : "Refusé.");
+        unsigned a, n = bleu_demandes_miennes(&a);
+        cJSON *p, *res = reussite(&p);
+        if (res) { cJSON_AddNumberToObject(p, "numero", k); cJSON_AddNumberToObject(p, "demandes_a_toi", n); cJSON_AddNumberToObject(p, "apprises", a);
+                   cJSON_AddStringToObject(p, "suite", "Le propriétaire appuie et dit la phrase, deux fois."); }
+        return res;
+    }
+    if (!strcmp(nom, "bleu.poids")) {
+        char b1[24], b2[24], b3[24]; const char *b = texte(params, "bloc"), *li = champ(params, "ligne", b1, sizeof b1), *co = champ(params, "colonne", b2, sizeof b2), *v = champ(params, "valeur", b3, sizeof b3);
+        char c[64];
+        if (!*b) c[0] = 0; else if (!strcmp(v, "raz")) snprintf(c, sizeof c, "%s,raz", b);
+        else if (*v) snprintf(c, sizeof c, "%s,%s,%s,%s", b, li, co, v); else snprintf(c, sizeof c, "%s", b);
+        char *t = heap_caps_malloc(3000, MALLOC_CAP_SPIRAM); if (!t) return erreur("out_of_memory", "Pas de place.");
+        orb_poids(c, t, 3000); cJSON *p, *res = reussite(&p); if (res) cJSON_AddStringToObject(p, "poids", t);
+        heap_caps_free(t); return res;
+    }
+    if (!strcmp(nom, "bleu.discute")) {
+        const char *t = texte(params, "texte"); if (!*t || strlen(t) > 300) return erreur("bad_params", "texte requis, 300 octets au plus.");
+        char o[300]; const char *dn; int c = bleu_agent_repond(t, o, sizeof o, &dn);
+        cJSON *p, *res = reussite(&p);
+        if (res) { cJSON_AddStringToObject(p, "demande", c >= 0 ? dn : "aucune"); cJSON_AddStringToObject(p, "reponse_de_l_agent", o); }
+        return res;
+    }
+    if (!strcmp(nom, "bleu.latent")) {
+        char *t = heap_caps_malloc(1800, MALLOC_CAP_SPIRAM); if (!t) return erreur("out_of_memory", "Pas de place.");
+        bleu_latent_texte(t, 1800); bleu_stats_t st; bleu_stats_get(&st);
+        cJSON *p, *res = reussite(&p);
+        if (res) { cJSON_AddStringToObject(p, "jepa", t); cJSON_AddNumberToObject(p, "neurones", orb_neurons()); cJSON_AddNumberToObject(p, "plafond_materiel", st.plafond); }
+        heap_caps_free(t); return res;
+    }
+    if (!strcmp(nom, "bleu.examen")) {
+        const char *ph = texte(params, "phrase"), *rz = texte(params, "raz");
+        if (!strcmp(rz, "oui")) bleu_exam_raz();
+        cJSON *p, *res;
+        if (*ph) {
+            if (strlen(ph) > 200) return erreur("bad_params", "phrase : 200 octets au plus.");
+            char o[300]; int r = bleu_exam_phrase(ph, o, sizeof o);
+            res = reussite(&p); if (res) { cJSON_AddStringToObject(p, "resultat", o); cJSON_AddBoolToObject(p, "note", r != -2); }
+            return res;
+        }
+        unsigned n, j, f, rf, dok, dn, pa, pv, phr, ma, mn = bleu_demandes_miennes(&ma); bleu_exam_score(&n, &j, &f, &rf);
+        bleu_ecoute_axes(&dok, &dn, &pa, &pv, &phr); float sk, su; int rd; bleu_jepa_read(&sk, &su, &rd);
+        res = reussite(&p);
+        if (res) {
+            cJSON_AddNumberToObject(p, "questions", n); cJSON_AddNumberToObject(p, "justes", j); cJSON_AddNumberToObject(p, "fausses", f); cJSON_AddNumberToObject(p, "refusees", rf);
+            cJSON_AddNumberToObject(p, "score_pct", n ? 100.0 * j / n : 0);
+            cJSON_AddNumberToObject(p, "demandes_apprises", dok); cJSON_AddNumberToObject(p, "demandes_fixes", dn);
+            cJSON_AddNumberToObject(p, "demandes_a_toi", mn); cJSON_AddNumberToObject(p, "demandes_a_toi_apprises", ma);
+            cJSON_AddNumberToObject(p, "gain_jepa", sk); cJSON_AddBoolToObject(p, "jepa_pret", rd);
+        }
+        return res;
+    }
+    if (!strcmp(nom, "bleu.liens")) {
+        char *t = heap_caps_malloc(1400, MALLOC_CAP_SPIRAM); if (!t) return erreur("out_of_memory", "Pas de place.");
+        orb_liens(t, 1400, 6); cJSON *p, *res = reussite(&p); if (res) cJSON_AddStringToObject(p, "liens", t);
+        heap_caps_free(t); return res;
+    }
+    if (!strcmp(nom, "bleu.lecon")) {
+        unsigned reste; const char *d = bleu_prof_lecon(&reste);
+        if (!bleu_prof_actif()) return erreur("prof_coupe", "Le mode prof est coupé (page Mesures, vue SAVOIR).");
+        cJSON *p, *res = reussite(&p); if (!res) return NULL;
+        cJSON_AddStringToObject(p, "dire", d ? d : "rien"); cJSON_AddNumberToObject(p, "demandes_a_apprendre", reste);
+        return res;
+    }
     void (*f)(cJSON *, bool) = !strcmp(nom, "bleu.snn") ? snn : !strcmp(nom, "bleu.jepa") ? jepa : !strcmp(nom, "bleu.ecoute") ? ecoute : NULL;
     if (!f) return erreur("unsupported", "Outil inconnu.");
     cJSON *p, *res = reussite(&p); if (res) f(p, true);
@@ -298,9 +397,9 @@ static void ecrit(void *ctx, cJSON *r)
 }
 bool bleu_outils_console(const char *line)
 {
+    if (savoir_console(line)) return true;
     extern bool sound_play_banc(const char *);   /* sound_play.c */
     if (sound_play_banc(line)) return true;
-    if (savoir_console(line)) return true;
     if (!strcmp(line, "outils")) {
         unsigned n = 0, k = bleu_outils_octets(&n);
         printf("@outils annonces=%u octets=%u :", n, k);

@@ -449,6 +449,14 @@ static void bleu_task(void *arg)
     }
 }
 
+/* Page Mesures : familles et humeurs dont la carte a déjà vu l'effet au moins 3 fois. */
+void bleu_gout_axes(unsigned *vus, unsigned *n)
+{
+    gout_charge(); unsigned k = 0;
+    for (int i = 0; i < AIG_F; i++) k += s_af[i].dit >= 3;
+    for (int i = 0; i < AIG_H; i++) k += s_ah[i].dit >= 3;
+    *vus = k; *n = AIG_F + AIG_H;
+}
 void bleu_gout_info(unsigned *dites, unsigned *reactions) { *dites = s_gs.dit_appris + s_gs.dit_explo; *reactions = s_gs.reac_appris + s_gs.reac_explo; }
 bool bleu_console(const char *line)
 {
@@ -542,6 +550,7 @@ void bleu_ready(void)
     bleu_restore();
     bleu_voix_depart();
     bleu_ecoute_depart();
+    { extern void bleu_prof_charge(void); bleu_prof_charge(); }
     /* Petite pile en PSRAM : la tâche ne touche ni flash ni cache désactivé (texte constant, bandeau). */
     if (xTaskCreatePinnedToCoreWithCaps(bleu_task, "bleu", 4096, NULL, 2, NULL, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         ESP_LOGW(TAG, "tâche non créée : le Bleu reste muet");

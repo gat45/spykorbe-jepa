@@ -11,7 +11,7 @@
  * affiché, mais seul « gain » (> 0) dit que la base prédit mieux que les deux références.
  *
  * Mémoire : l'état appris (poids, moyennes) est recopié en flash toutes les 30 min par la tâche du journal
- * (deux secteurs en alternance, numéro + CRC) et relu au démarrage. >orb.jepa, =on, =off, =save */
+ * (deux secteurs en alternance, numéro + CRC) et relu au démarrage. >orb.jepa, =on, =off, =save, =reset */
 #pragma once
 #include <math.h>
 #include <stdio.h>
@@ -131,6 +131,7 @@ static bool bj_console(const char *line) {
     if (!strcmp(line, "orb.jepa=on")) { atomic_store(&bj_on, 1); printf("@jepa on\n"); return true; }
     if (!strcmp(line, "orb.jepa=off")) { atomic_store(&bj_on, 0); printf("@jepa off\n"); return true; }
     if (!strcmp(line, "orb.jepa=save")) { int z = 0; bool ok = atomic_compare_exchange_strong(&bj_xchg, &z, 1); printf("@jepa save %s\n", ok ? "demandee" : "occupe"); return true; }
+    if (!strcmp(line, "orb.jepa=reset")) { memset(&bj, 0, sizeof bj); atomic_store(&bj_xchg, 0); printf("@jepa reset\n"); return true; }
     if (strcmp(line, "orb.jepa")) return false;
     float h, p, m, b; int w; float g = bj_gain(&h, &p, &m, &b, &w);
     printf("@jepa on=%d n=%u n_demarrage=%u repris=%u sauvegardes=%u gain=%+.3f canaux_gagnes=%d/%d err_tetes=%.4f err_persist=%.4f err_moyenne=%.4f err_meilleure=%.4f skill_vs_persistance=%+.3f err_latente=%.4f surprise=%.3f conv=%u,%u,%u,%u zvar=",
@@ -145,9 +146,33 @@ void bleu_jepa_read(float *skill, float *surprise, int *ready) {
     *skill = bj_gain(NULL, NULL, NULL, NULL, NULL);
     *surprise = bj.surprise; *ready = atomic_load(&bj_on) && bj.hist > 300;
 }
+/* bleu.latent (main/bleu_outils.c) : Muse voit l'espace latent et les poids tels qu'ils sont, en nombres mesurés. */
+static const char *const BJ_NOM[BJ_X] = {"face1","face2","face3","face4","face5","face6","face7","face8","face9","face10","face11",
+    "calcul","memoire_interne","plus_grand_bloc","psram","wifi","recu","envoye","retard","temperature","batterie","mouvement",
+    "muse_entendu","muse_reponse","muse_fin","muse_erreur"};
+int bleu_latent_texte(char *o, size_t cap) {
+    int k = snprintf(o, cap, "pas=%u gain=%+.3f surprise=%.3f err_latente=%.4f z=", bj.a.n, bj_gain(NULL, NULL, NULL, NULL, NULL), bj.surprise, bj.e_lat);
+    for (int i = 0; i < BJ_Z && k < (int)cap - 16; i++) k += snprintf(o + k, cap - k, "%s%+.2f", i ? "," : "", bj.zp[i]);
+    k += snprintf(o + k, cap - k, " variance_z=");
+    for (int i = 0; i < BJ_Z && k < (int)cap - 16; i++) k += snprintf(o + k, cap - k, "%s%.3f", i ? "," : "", bj.zvar[i]);
+    /* chaque axe latent : les deux entrées qui pèsent le plus dans l'encodeur E */
+    k += snprintf(o + k, cap - k, " axes:");
+    for (int i = 0; i < BJ_Z && k < (int)cap - 80; i++) {
+        int a = 0, b = 1; if (fabsf(bj.a.E[i][b]) > fabsf(bj.a.E[i][a])) { a = 1; b = 0; }
+        for (int j = 2; j < BJ_X; j++) { float v = fabsf(bj.a.E[i][j]); if (v > fabsf(bj.a.E[i][a])) { b = a; a = j; } else if (v > fabsf(bj.a.E[i][b])) b = j; }
+        k += snprintf(o + k, cap - k, " z%d=%+.2f*%s%+.2f*%s;", i, bj.a.E[i][a], BJ_NOM[a], bj.a.E[i][b], BJ_NOM[b]);
+    }
+    /* chaque canal : ce que la tête prévoit mieux (>0) ou moins bien (<0) que la meilleure référence naïve */
+    k += snprintf(o + k, cap - k, " canaux:");
+    for (int j = 0; j < BJ_X && k < (int)cap - 40; j++) {
+        float r = fminf(bj.ep[j], bj.em[j]);
+        k += snprintf(o + k, cap - k, " %s=%+.2f", BJ_NOM[j], r > 1e-9f ? 1 - bj.eh[j] / r : 0.f);
+    }
+    float pn = 0; for (int i = 0; i < BJ_Z; i++) for (int j = 0; j <= BJ_Z; j++) pn += bj.a.P[i][j] * bj.a.P[i][j];
+    k += snprintf(o + k, cap - k, " norme_predicteur=%.3f", sqrtf(pn));
+    return k;
+}
 /* Côté journal (tâche à pile interne, seule à écrire la flash) : voir main/journal.c. */
-/* Latent JEPA courant (8 dims) pour l'adaptateur d'etat LLM / les logs ; lecture seule. */
-void bleu_jepa_latent(float *z) { for (int i = 0; i < BJ_Z; i++) z[i] = isfinite(bj.zp[i]) ? bj.zp[i] : 0.f; }
 size_t bleu_jepa_size(void) { return sizeof(BleuJepaAcquis); }
 void *bleu_jepa_buffer(void) { return &bj_buf; }
 bool bleu_jepa_ask(void) { int z = 0; return bj.n_boot > 600 && atomic_compare_exchange_strong(&bj_xchg, &z, 1); }

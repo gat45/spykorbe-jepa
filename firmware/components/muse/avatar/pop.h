@@ -10,15 +10,19 @@
 // spikes, not n times the fan-in. The readout (orb_readout) learns from the eleven face
 // rates whatever n is, so its weights carry over when n changes.
 // Clones vary their weights a little (orb_w16_clone) so they do not fire as exact copies.
-// Not yet here: learned synapses, mixed precision, pruning and regrowth (steps B, C).
+// 24/12: mixed precision of the fan-out weights, chosen at each rebuild by the governor (gov.h, paliers):
+// INT8, INT4 or INT2 packed with one scale for the population, INT16 only if the measures say it is needed.
+// Not yet here: learned synapses, pruning and regrowth (steps B, C).
 #include "cortex.h"
 #include <stdlib.h>
 
-enum { ORB_POP_MIN = 50, ORB_POP_MAX = 4000 };
+enum { ORB_POP_MIN = 50, ORB_POP_MAX = 8000 };   /* 24/12 : 8000 (uint16 des cibles : 65535) ; le plafond réel est mesuré (gov.h) */
 #define ORB_W16 (ORB_SCALE/32767)
 
 typedef struct {
-    unsigned n, syn, bytes;
+    unsigned n, syn, bytes, bits;   /* bits : 16, 8, 4 ou 2 */
+    float wscale;                    /* poids réel = code x wscale, en unités INT16 */
+    uint8_t *out_q;                  /* poids codés sur `bits`, empaquetés (bits < 16) */
     unsigned count[11];
     OrbCell *cell;
     uint8_t *face, *kind, *decay, *fired;
@@ -66,7 +70,8 @@ static inline void orb_pop_free(OrbPop *p) {
 
 /* Builds n neurons. 0 on success. The state of the first neurons and the readout come from
    `cells`/`net` (the running population), so what was learned is kept. */
-static inline int orb_pop_build(OrbPop *p, unsigned n, const OrbCell *cells, unsigned have, const OrbNet *net) {
+static inline int orb_pop_build(OrbPop *p, unsigned n, unsigned bits, const OrbCell *cells, unsigned have, const OrbNet *net) {
+    if (bits != 16 && bits != 8 && bits != 4 && bits != 2) bits = 8;
     if (n < ORB_POP_MIN) n = ORB_POP_MIN;
     if (n > ORB_POP_MAX) n = ORB_POP_MAX;
     unsigned syn = 0;
@@ -75,18 +80,19 @@ static inline int orb_pop_build(OrbPop *p, unsigned n, const OrbCell *cells, uns
         for (unsigned k = orb_offset[t]; k < orb_offset[t + 1]; k++) syn += orb_pop_source(n, i, k) >= 0;
     }
     size_t sz = n * sizeof(OrbCell) + 4 * n * sizeof(int16_t) + (n + 1) * sizeof(uint32_t) + n * sizeof(float)
-              + syn * (sizeof(uint16_t) + sizeof(int16_t)) + 3 * n + (n + 7) / 8 + 64;
+              + syn * sizeof(uint16_t) + (bits == 16 ? syn * sizeof(int16_t) : (syn * bits + 7) / 8) + 3 * n + (n + 7) / 8 + 64;
     uint8_t *m = ORB_POP_ALLOC(sz);
     if (!m) return -1;
     memset(p, 0, sizeof *p);   /* built in place: an OrbPop (~1 KB, its readout) never sits on the worker's stack */
     OrbPop *const q = p;
-    q->block = m; q->n = n; q->syn = syn; q->bytes = (unsigned)sz;
+    q->block = m; q->n = n; q->syn = syn; q->bytes = (unsigned)sz; q->bits = bits;
     q->cell = (OrbCell *)m;                   m += n * sizeof(OrbCell);
     q->in = (float *)m;                       m += n * sizeof(float);
     q->out_off = (uint32_t *)m;               m += (n + 1) * sizeof(uint32_t);
     q->win = (int16_t *)m;                    m += 4 * n * sizeof(int16_t);
-    q->out_w = (int16_t *)m;                  m += syn * sizeof(int16_t);
     q->out_dst = (uint16_t *)m;               m += syn * sizeof(uint16_t);
+    if (bits == 16) { q->out_w = (int16_t *)m; m += syn * sizeof(int16_t); }
+    else { q->out_q = m; m += (syn * bits + 7) / 8; }
     q->face = m; m += n; q->kind = m; m += n; q->decay = m; m += n;
     q->fired = m;
     for (unsigned i = 0; i < n; i++) {
@@ -110,7 +116,26 @@ static inline int orb_pop_build(OrbPop *p, unsigned n, const OrbCell *cells, uns
             if (s < 0) continue;
             uint32_t e = cursor[s]++;
             q->out_dst[e] = (uint16_t)i;
-            q->out_w[e] = orb_w16_clone(800 + k, i);
+            if (bits == 16) q->out_w[e] = orb_w16_clone(800 + k, i);
+        }
+    }
+    if (bits != 16) {   /* 2e passage : échelle commune, puis codes arrondis et empaquetés */
+        int mx = 1, lim = (1 << (bits - 1)) - 1; if (bits == 2) lim = 1;
+        for (unsigned i = 0; i < n; i++) for (unsigned k = orb_offset[i % 200]; k < orb_offset[i % 200 + 1]; k++)
+            if (orb_pop_source(n, i, k) >= 0) { int w = abs(orb_w16_clone(800 + k, i)); if (w > mx) mx = w; }
+        q->wscale = (float)mx / lim;
+        for (unsigned i = 0; i < n; i++) cursor[i] = q->out_off[i];
+        for (unsigned i = 0; i < n; i++) {
+            unsigned t = i % 200;
+            for (unsigned k = orb_offset[t]; k < orb_offset[t + 1]; k++) {
+                int s = orb_pop_source(n, i, k);
+                if (s < 0) continue;
+                uint32_t e = cursor[s]++;
+                int c = (int)lroundf(orb_w16_clone(800 + k, i) / q->wscale);
+                c = c > lim ? lim : c < -lim ? -lim : c;
+                if (bits == 8) q->out_q[e] = (uint8_t)(int8_t)c;
+                else { unsigned per = 8 / bits, sh = (e % per) * bits; q->out_q[e / per] |= (uint8_t)((c & ((1 << bits) - 1)) << sh); }
+            }
         }
     }
     memset(q->in, 0, n * sizeof(float));
@@ -140,8 +165,19 @@ static inline void orb_pop_step(OrbPop *p, const float *u_raw) {
     memset(p->fired, 0, (n + 7) / 8);
     for (unsigned t = 0; t < 5; t++) {
         memset(p->in, 0, n * sizeof(float));
-        for (unsigned j = 0; j < n; j++) if (p->cell[j].spike)
-            for (uint32_t e = p->out_off[j]; e < p->out_off[j + 1]; e++) p->in[p->out_dst[e]] += p->out_w[e];
+        if (p->bits == 16) {
+            for (unsigned j = 0; j < n; j++) if (p->cell[j].spike)
+                for (uint32_t e = p->out_off[j]; e < p->out_off[j + 1]; e++) p->in[p->out_dst[e]] += p->out_w[e];
+        } else {
+            const unsigned b = p->bits, per = 8 / b; const float sc = p->wscale;
+            for (unsigned j = 0; j < n; j++) if (p->cell[j].spike)
+                for (uint32_t e = p->out_off[j]; e < p->out_off[j + 1]; e++) {
+                    int c;
+                    if (b == 8) c = (int8_t)p->out_q[e];
+                    else { unsigned sh = (e % per) * b; c = (int8_t)(p->out_q[e / per] << (8 - b - sh)) >> (8 - b); }
+                    p->in[p->out_dst[e]] += c * sc;
+                }
+        }
         for (unsigned i = 0; i < n; i++) {
             OrbCell *z = &p->cell[i];
             unsigned kind = p->kind[i], prev = z->spike;

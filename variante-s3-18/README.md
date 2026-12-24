@@ -16,16 +16,13 @@ Carte cible : **Waveshare ESP32‑S3‑Touch‑AMOLED‑1.8** — écran **368×
 
 ## Firmware flashé sur COM6 (24/12/2026)
 - Binaire : `firmware-bin/muse-gadget-s3-18.bin`
-- SHA‑256 : `aee5f54287f011aeec2d6e7a7bfd6de362154dad29d38e30ce4b3811302c5a49` (3 018 752 o)
-- Build : `tools/muse/board.sh build s3-18` (sans wakeword, profil `waveshare-s3-18`)
-- Flash app à `0x20000` par `flash-bleu.ps1 -Port COM6`, puis pack `outils/experts/experts.bin`
-  à `0xC30000` (2ᵉ moitié de `files`, table 16 Mo de la carte vérifiée avant flash).
-- Vérifié au boot : `>pack` → `files/transformer, engram, voix-ta, voix-sg crc=ok` ; `>savoir=biais de confirmation`
-  → carte correcte ; `@tune ... api=0` ; `@orb ... "sd":1` ; `rhythm 100 pas/10 s late 0`.
-- **Limite constatée** : `muse_audio: audio unavailable: 12512 B DMA needed, ~1.7–2 Kio libres` → voix locale
-  coupée sur cette carte pour l'instant (RAM interne trop chargée par l'UI 368×448 / BLE). Piste : libérer
-  ~12 Kio DMA (buffers LVGL/panneau en PSRAM, réduire les piles internes, ou config `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`
-  plus basse) avant de compter sur le TTS local.
+- SHA‑256 : `9d5d683051f542687e8fb8b7b19884e74bde4e15ecabc24607e758fedfe1cbc0` (3 018 752 o)
+- Identité déclarée : `CONFIG_MUSE_DEVICE_MODEL_ID="muse-gadget-waveshare-s3-175c"` (se présente comme une 1.75C ; pilote d'écran 1.8 conservé)
+- Audio/TTS : `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=256` + pile PicoTTS en PSRAM ; vérifié sur COM6 :
+  `audio ready: 16000 Hz, 2 ch`, `>dis=Bonjour…` → `@voix je parle`, `picotts Task started`,
+  `@spk stats frames=41600 writes=130 errors=0 gaps=0 drops=0 peak_dbfs=-1.0 rms_dbfs=-21.7`.
+- Limite restante : pendant la synthèse PicoTTS, la RAM interne tombe à ~9 Ko et `sdmmc_cmd` échoue
+  (`allocate_dma_buf not enough mem`) : la SD est indisponible tant que la voix parle (libérer ~16 Ko DMA).
 
 ## Utiliser la SD pour les modèles / la voix
 1. Copier le pack voix enregistrée sur la carte SD :

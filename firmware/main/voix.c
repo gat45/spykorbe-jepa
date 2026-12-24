@@ -26,6 +26,7 @@
  * de 10 ms mesurées). Désormais elle a une priorité au-dessus du dessin de l'Orbe, et la phrase est calculée en PSRAM
  * presque entière avant de jouer : 2,5 s d'avance, ou la phrase finie si elle est plus courte. */
 #define ANNEAU_MAX (16000 * 14)   /* synthèse muette : la phrase entière, 448 Ko */
+#define ANNEAU_MUET (16000 * 4)   /* 24/12 : examen, essai, injecte : l'écoute ne garde que 2,56 s ; 448 Ko privaient PicoTTS de son bloc de 1,1 Mo */
 #define ANNEAU_PICO (16000 * 3)   /* PicoTTS joué au fil de l'eau : 96 Ko (Muse connectée, il reste ~950 Ko de PSRAM) */
 static unsigned s_cap = ANNEAU_MAX;   /* taille de l'anneau de la phrase en cours ; une phrase enregistrée prend sa durée */
 #define ANNEAU s_cap
@@ -213,7 +214,7 @@ static const char *parle(void)
     const char *res = "ok";
     const vidx_t *ev = s_ev;
     const void *ta = NULL, *sg = NULL;
-    s_cap = ev && ev->n && ev->n <= ANNEAU_MAX ? ev->n : s_muet ? ANNEAU_MAX : ANNEAU_PICO;
+    s_cap = ev && ev->n && ev->n <= ANNEAU_MAX ? ev->n : s_muet ? ANNEAU_MUET : ANNEAU_PICO;
     s_ring = heap_caps_malloc(ANNEAU * sizeof *s_ring, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     atomic_store(&s_w, 0); atomic_store(&s_r, 0); atomic_store(&s_fin, false); s_attente_us = 0;
     unsigned reg = atomic_load(&s_reg); if (reg > 2) reg = 0;
@@ -321,10 +322,16 @@ bool bleu_synth_muet(const char *texte, int16_t **pcm, unsigned *n)
     if (atomic_load(&s_busy) || !texte) return false;
     s_muet = true; s_muet_buf = NULL; s_muet_n = 0;
     atomic_store(&s_reg, 0); s_ev = NULL;
-    if (!bleu_dire(texte)) { s_muet = false; return false; }
+    if (!bleu_dire(texte)) {
+        s_muet = false;
+        ESP_LOGW(TAG, "synthèse muette refusée : pack=%d on=%d appel=%d interne_libre=%u", (int)(s_pack != 0), (int)atomic_load(&s_on), (int)muse_voice_in_call(),
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+        return false;
+    }
     for (int i = 0; i < 1500 && atomic_load(&s_busy); i++) vTaskDelay(pdMS_TO_TICKS(10));
     s_muet = false;
     *pcm = s_muet_buf; *n = s_muet_n; s_muet_buf = NULL;
+    if (!*pcm) ESP_LOGW(TAG, "synthèse muette : aucun son rendu (%s)", atomic_load(&s_busy) ? "toujours en cours après 15 s" : "tampon vide");
     return *pcm != NULL;
 }
 bool bleu_synth_muet_tb(const char *texte, unsigned e100, unsigned pitch, int16_t **pcm, unsigned *n)
@@ -343,8 +350,10 @@ bool bleu_dire_reg(unsigned reg, const char *texte)
 }
 bool bleu_dire(const char *texte)
 {
-    if (!s_pack || !texte || !*texte || !atomic_load(&s_on) || muse_motion_quiet() || !muse_settings_speaker_on() || muse_settings_volume() <= 0) return false;
-    if (muse_voice_in_call() || muse_state_mode(NULL) != MUSE_MODE_IDLE) return false;
+    if (!s_pack || !texte || !*texte || !atomic_load(&s_on)) return false;
+    /* 24/12 : en muet (examen, essai, injecte) rien n'est joué : carte retournée, haut-parleur coupé ou volume 0 n'empêchent pas */
+    if (!s_muet && (muse_motion_quiet() || !muse_settings_speaker_on() || muse_settings_volume() <= 0)) return false;
+    if (muse_voice_in_call() || (!s_muet && muse_state_mode(NULL) != MUSE_MODE_IDLE)) return false;
     int z = 0;
     if (!atomic_compare_exchange_strong(&s_busy, &z, 1)) return false;
     /* PicoTTS ne connaît pas l'apostrophe ni les tirets typographiques */

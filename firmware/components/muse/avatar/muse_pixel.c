@@ -97,6 +97,7 @@ extern volatile uint32_t orb_lv_last_us, orb_lv_count;
 #ifdef CONFIG_MUSE_BOARD_WAVESHARE_S3_18
 #include "hw_probe.h"
 #include "gov.h"
+#include "vivant.h"
 #endif
 #if CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY
 #define ORB_RAM EXT_RAM_BSS_ATTR
@@ -327,13 +328,13 @@ static void orb_worker(void *arg) {
         TickType_t start=xTaskGetTickCount();
 #endif
 #ifdef CONFIG_MUSE_BOARD_WAVESHARE_S3_18
-        if(orb_n_want!=orb_n_now) orb_resize(&brain);   /* s3_18.py: step A */
+        if(orb_n_want!=orb_n_now || orb_b_want!=orb_b_now) orb_resize(&brain);   /* s3_18.py: step A ; 24/12 : et la précision */
 #endif
         int64_t before=esp_timer_get_time();
 #ifdef CONFIG_MUSE_BOARD_WAVESHARE_S3_18
         if(orb_pop.n) { orb_pop_step(&orb_pop,in.u); pop_snapshot(&out); if(++brain.phase>=128) brain.phase=0; } else
 #endif
-        { orb_step(&brain,in.u); snapshot(&out); }
+        { orb_step(&brain,in.u); snapshot(&out); gov_brain=&brain; }
         unsigned us=(unsigned)(esp_timer_get_time()-before);
         if(us>peak) peak=us;
         faces_step(&out);   /* s3_18.py 19/12 e */
@@ -377,7 +378,7 @@ static void orb_worker(void *arg) {
                         (int)(1000*orb_vis.angle),(int)(1000*orb_vis.speed),(int)(1000*orb_vis.voice),orb_vis.mapped,orb_vis.core,
                         orb_vis.gf,orb_vis.gr,orb_vis.gd,(unsigned)orb_lv_last_us,(unsigned)orb_lv_count);
             { static int said; if(!said) { said=1;   /* how it is built, once, from the code's constants */
-                ESP_LOGI("spykorbe","orb_self: shell 11 planar faces, equal area 0.7789 (shell.h), 18 vertices, 27 edges, 3 faces a vertex, fixed (no drift)");
+                ESP_LOGI("spykorbe","orb_self: shell 11 planar faces, each 9.09 %% of the sphere seen from the centre (shell.h, 24/12), 18 vertices, 27 edges, 3 faces a vertex, fixed (no drift)");
                 ESP_LOGI("spykorbe","orb_self: surface 192x192 RGB565 grid x3 (shown/ready/drawing), drawn by orbr; enlarged to %d px on screen by the quarter-pixel bilinear scaler; LVGL 9.6, 4 bands of 112 lines, 2 draw units; QSPI AMOLED panel",orb_vis.mapped);
                 ESP_LOGI("spykorbe","orb_self: drawn: core glow, 200 neuron points (halo), their strongest links, 20 anchors, 11 facets (fill + edges lit by face rate and surprise), crisp centres; neurons %u (%u drawn), step %ums",cn,out.n,out.dt_us/1000);
                 ESP_LOGI("spykorbe","orb_self: learners: faces world model NLMS 11x4, online axes GHA 4x14; observation obs3 one neuron step in 10, lag-1 RLS logged");
@@ -539,6 +540,7 @@ static void orb_worker(void *arg) {
                    (unsigned)((xTaskGetTickCount()-in.at)*portTICK_PERIOD_MS),us);   /* s3_18.py: JEPA data */
         orb_govern(in.u,out.rates,out.n,us,(unsigned)((xTaskGetTickCount()-in.at)*portTICK_PERIOD_MS),hwj.drx,hwj.dtx,0);
         orb_sd_sync(&brain);   /* learned state <-> /sdcard/orbe/state.bin */
+        viv_sync(&brain);      /* 24/12 : état vivant <-> queue de « modeles » (vivant.h) */
 #endif
 #if ORB_DEVICE_EXTRAS
 #ifndef CONFIG_MUSE_BOARD_WAVESHARE_S3_18   /* s3_18.py 19/12: one world model here, wm (gov.h) */
@@ -549,6 +551,7 @@ static void orb_worker(void *arg) {
 #ifdef CONFIG_MUSE_BOARD_WAVESHARE_S3_18
             if(!sd_ok)   /* s3_18.py: with a card, the state goes to the SD (gov.h), not NVS */
 #endif
+            if(orb_pop.n) brain.net[brain.large]=orb_pop.net;   /* 24/12 : la lecture apprise par la population est gardée aussi */
             orb_save(&brain);
             next_save=before+900000000LL;
             learned=0;

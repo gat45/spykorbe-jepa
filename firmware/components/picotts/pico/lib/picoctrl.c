@@ -571,6 +571,7 @@ picoos_int16 picoctrl_isValidEngineHandle(picoctrl_Engine this)
  * @callgraph
  * @callergraph
  */
+unsigned picoctrl_engine_size = 1000000;
 picoctrl_Engine picoctrl_newEngine(picoos_MemoryManager mm,
         picorsrc_ResourceManager rm, const picoos_char * voiceName) {
     picoos_uint8 done= TRUE;

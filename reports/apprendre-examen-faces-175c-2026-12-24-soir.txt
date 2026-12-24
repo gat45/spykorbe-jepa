@@ -1,0 +1,62 @@
+SpykOrbe 1.75C (COM7) — 24/12/2026 après-midi. Tout mesuré sur la carte sauf le LLM Carnet (RTX 3060).
+Binaire 08ab7f1b… (3 018 752 o). WIFI_PASSWORD="" et SDK_TOKEN="" vérifiés à chaque build.
+
+BUG GRAVE CORRIGÉ (causé par moi le même jour)
+- L'état vivant (vivant.h) écrivait à modeles+15 Mio = 0xF00000, l'adresse des gabarits de voix (ecoute.c GAB_OFF).
+  Après redémarrage : >ecoute.gabarits n=0. Déplacé à 0xF80000 (2 x 256 Kio jusqu'à la fin des 16 Mio).
+- Les 44 gabarits remis depuis la sauvegarde privée du matin (prive-bleu, non publiée) à 0x1F00000 :
+  « Hash of data verified », puis >ecoute.gabarits n=44 seuil=6.32, 22 demandes x 2.
+- Plan de « modeles » désormais : pack < 15 Mio ; gabarits 0xF00000-0xF80000 (512 Kio) ; état vivant 0xF80000-0x1000000.
+
+ORBE : 11 FACES ÉGALES À L'ÉCRAN
+- Avant (shell.h) : aires planes égales (0,7789) mais part de la sphère vue du centre 8,17 % (face 6, l'hexagone)
+  à 9,72 % (faces 1 et 11) : c'est la face qui « déconne ».
+- La correction du 22/12 (shell_eq.py) n'était pas appliquée ; elle aurait d'ailleurs donné un côté de longueur 0.
+- bleu/opt_faces.py : mêmes 18 sommets, 27 arêtes, 3 faces par sommet ; plans réoptimisés.
+  Résultat : chaque face 9,09 % (= 1/11) de la sphère, aire plane 0,7628-0,7641 (0,17 %), convexe,
+  plus petit côté 0,55 x le côté moyen. Vérifié par bleu/faces.py. Pas vu à l'écran (pas de capture sans build banc).
+
+TES DEMANDES À TOI (+32) — issue 15
+- >ecoute.nouvelle=ce que je dis|ce que tu réponds (ou l'outil Muse bleu.nouvelle_demande), puis 2 appuis.
+  NVS bleu/dem_x ; gabarits dans la même zone ; réponse dite par la voix locale.
+- Testé : nouvelle, liste (1/32), oubli (0/32). Pas testé avec ta voix (il faut toi).
+- La mémoire des gabarits grandit par 16 au lieu de prendre 432 Kio d'avance (PSRAM).
+
+EXAMEN QUE MUSE FAIT PASSER (bleu.examen, >ecoute.examen=phrase)
+- La carte dit la phrase avec sa voix de synthèse sans la jouer, l'écoute avec tes gabarits, note JUSTE/FAUX/REFUS.
+- Premier examen, 10 questions : 0 juste, 0 faux, 10 refus. DTW 11-16 contre un seuil de 6,32 : la voix de
+  synthèse est trop loin de la tienne. NÉGATIF : l'écoute apprise ne généralise pas à une autre voix ; elle refuse
+  au lieu de se tromper (0 faux).
+- Pour que l'examen tourne il a fallu corriger la voix : en synthèse muette l'anneau de 448 Ko privait PicoTTS du
+  bloc de 1,1 Mo dont son moteur a besoin (« Engine creation failed (-30) »). Anneau muet 128 Ko : le moteur se crée.
+  Une fois sur 10 il a encore manqué de place.
+
+POIDS : VOIR ET MODIFIER (>orb.poids, bleu.poids, page web)
+- Résumé mesuré : jepa.E 8x26 norme 2,805 ; jepa.Et 2,801 ; jepa.P 8x9 1,724 ; jepa.H 26x11 2,981 ; orbe.w 4x16 1,424.
+- >orb.poids=jepa.P,0,0,0.5 : « +0.6665 -> +0.5000 ». Écrire = la carte prévoit autrement au pas suivant.
+- bleu.latent : les 8 axes latents (valeur, variance, les 2 entrées qui les forment), gain par canal.
+
+LIENS DIRECTS ET INDIRECTS (>orb.liens, bleu.liens) — 24 signaux, 1 par seconde
+- 112 s : face4->face5 +0,57 ; temperature<->wifi ~+0,45 ; indirect face5->temperature->wifi 0,21 (direct -0,01).
+- Après redémarrage (25 s) : psram->temperature -0,92 ; indirect psram->batterie->wifi 0,36.
+  Si peu d'échantillons, c'est bruité : ce sont des corrélations, pas des causes.
+
+DISCUTER AVEC L'AGENT (bleu.discute, >ecoute.discute=)
+- « quelle est ta batterie » -> demande batterie -> « J'ai une batterie à 4,0 volts. »
+
+REPRIS DE LA VERSION DEEPSEEK (spykorbe-jepa d276cdb)
+- savoir.h (71 cartes : philosophie, éloquence, biais, paradoxes, raisonnement), outil bleu.savoir, >savoir=.
+  Testé : >savoir=biais de confirmation -> définition, exemple, usage. Le reste de leur firmware est une copie
+  plus ancienne du mien (c6a0a2a) : rien d'autre à reprendre.
+
+LLM CARNET (RTX 3060, 30 min, 777 M jetons, 839 552 denses + 2 097 152 Engram)
+- Validation LeCarnet : 2,063 bits/jeton (Q8 : 2,070) ; sans Engram 2,50 : l'Engram aide nettement.
+- Tes phrases jamais vues : 3,229 bits/caractère (Q8 3,238) contre 3,221 pour l'ancien modèle de 327 k : PAS MIEUX.
+- Tes phrases apprises : 0,206 bits/caractère : il les RÉCITE (« Le Bleu, pour vous servir… » mot pour mot).
+- Histoires générées fluides. Pas encore sur la carte (il faut changer le moteur : D128, L4, V2048).
+
+REPÈRES EXTÉRIEURS LUS (lecture seule)
+- 78/xiaozhi-esp32 (MIT) : a une carte « esp32-s3-touch-amoled-1.75C » : MCLK GPIO16, 24 kHz, canal de référence
+  (AEC) activé, ES8311 + ES7210. À comparer avec notre audio (issues 4 et 6). MCP côté appareil.
+- iamankushpandit/esp_ai (GPL-3.0 : rien copié) : tout hors ligne sur S3 8 Mo, LLM 19,7 M Q4 à 5,4-5,9 jetons/s,
+  PicoTTS dans une zone de 1,1 Mo réservée d'avance : même constat que nous.

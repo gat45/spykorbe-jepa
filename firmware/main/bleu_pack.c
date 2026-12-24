@@ -103,8 +103,10 @@ void bleu_pack_unmap(uint32_t h) { esp_partition_munmap(h); }
 void bleu_flash_lock(void) { esp_flash_default_chip->os_func->start(esp_flash_default_chip->os_func_data, 0); }
 void bleu_flash_unlock(void) { esp_flash_default_chip->os_func->end(esp_flash_default_chip->os_func_data); }
 
+void bleu_flash_console(void);   /* plus bas */
 bool bleu_pack_console(const char *line)
 {
+    if (!strcmp(line, "flash")) { bleu_flash_console(); return true; }
     if (strcmp(line, "pack")) return false;
     for (unsigned k = 0; k < 2; k++) {
         tete_t t;
@@ -121,4 +123,72 @@ bool bleu_pack_console(const char *line)
         }
     }
     return true;
+}
+
+/* ---- Bilan de la flash de 32 Mo pour la page Mesures (24/12) ----
+ * Occupé = amorce et table + image de l'application qui tourne + NVS utilisée + LittleFS utilisés + les deux packs de
+ * modèles + la file hors ligne (réservée). Libre = le reste, dont la 2e place d'application (mises à jour). */
+#include "bleu_stats.h"
+#include "esp_app_format.h"
+/* LittleFS n'est lié que dans certains profils : appel faible, absent = partition comptée pleine. */
+extern esp_err_t esp_littlefs_info(const char *label, size_t *total, size_t *used) __attribute__((weak));
+#include "esp_ota_ops.h"
+#include "nvs.h"
+static uint32_t image_taille(const esp_partition_t *p)
+{
+    esp_image_header_t h; esp_image_segment_header_t g;
+    if (!p || esp_partition_read(p, 0, &h, sizeof h) != ESP_OK || h.magic != ESP_IMAGE_HEADER_MAGIC || h.segment_count > 16) return p ? p->size : 0;
+    uint32_t o = sizeof h;
+    for (unsigned i = 0; i < h.segment_count; i++) {
+        if (esp_partition_read(p, o, &g, sizeof g) != ESP_OK || g.data_len > p->size) return p->size;
+        o += sizeof g + g.data_len;
+    }
+    o = (o + 16) & ~15u;   /* somme de contrôle */
+    if (h.hash_appended) o += 32;
+    return o < p->size ? o : p->size;
+}
+void bleu_flash_bilan(bleu_flash_t *f)
+{
+    memset(f, 0, sizeof *f);
+    if (esp_flash_get_size(NULL, &f->puce) != ESP_OK) f->puce = 32u << 20;
+    f->systeme = 0x20000;   /* amorce, table, NVS, otadata, phy : comptés entiers jusqu'à l'application */
+    const esp_partition_t *app = esp_ota_get_running_partition();
+    f->app = image_taille(app); f->app_place = app ? app->size : 0;
+    nvs_stats_t st;
+    if (nvs_get_stats(NULL, &st) == ESP_OK) { f->nvs = st.used_entries * 32; f->nvs_total = st.total_entries * 32; }
+    static const char *const fs[2] = {"apps", "files"};
+    for (int i = 0; i < 2; i++) {
+        size_t tot = 0, us = 0;
+        const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, fs[i]);
+        if (!esp_littlefs_info || esp_littlefs_info(fs[i], &tot, &us) != ESP_OK) us = p ? p->size - (i ? SRC[0].taille : 0) : 0;   /* non monté : compté plein */
+        f->fichiers += us;
+    }
+    for (unsigned k = 0; k < 2; k++) {
+        tete_t t;
+        if (!tete(k, &t)) continue;
+        uint32_t fin = 16 + t.n * sizeof(ent_t) + 4;
+        for (unsigned i = 0; i < t.n; i++) {
+            const ent_t *e = &t.e[i];
+            if (e->off + e->taille > fin) fin = e->off + e->taille;
+            if (!strcmp(e->nom, "transformer") || !strcmp(e->nom, "engram")) f->llm += e->taille;
+            else if (!strncmp(e->nom, "voix", 4)) f->voix += e->taille;
+            else f->autres += e->taille;
+        }
+        f->packs += fin; f->packs_place += SRC[k].taille;
+    }
+    const esp_partition_t *q = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "mg_queue");
+    f->file = q ? q->size : 0;
+    f->vivant = 512u * 1024;   /* état vivant de l'Orbe : 2 x 256 Kio en queue de « modeles » (avatar/vivant.h) */
+    uint32_t occ = f->systeme + f->app + f->nvs + f->fichiers + f->packs + f->file + f->vivant;
+    f->occupe = occ < f->puce ? occ : f->puce;
+}
+void bleu_flash_console(void)   /* >flash : les chiffres de la vue SAVOIR */
+{
+    bleu_flash_t f; bleu_flash_bilan(&f);
+    unsigned a, b, c, d, e, gv, gn; bleu_ecoute_axes(&a, &b, &c, &d, &e); bleu_gout_axes(&gv, &gn);
+    printf("@flash puce=%u occupe=%u libre=%u systeme=%u app=%u/%u nvs=%u/%u fichiers=%u packs=%u/%u llm=%u voix=%u autres=%u file=%u\n",
+           (unsigned)f.puce, (unsigned)f.occupe, (unsigned)(f.puce - f.occupe), (unsigned)f.systeme, (unsigned)f.app, (unsigned)f.app_place,
+           (unsigned)f.nvs, (unsigned)f.nvs_total, (unsigned)f.fichiers, (unsigned)f.packs, (unsigned)f.packs_place, (unsigned)f.llm,
+           (unsigned)f.voix, (unsigned)f.autres, (unsigned)f.file);
+    printf("@savoir ecoute=%u/%u prof=%s %u/%u phrases=%u gouts=%u/%u\n", a, b, bleu_prof_actif() ? "oui" : "non", c, d, e, gv, gn);
 }

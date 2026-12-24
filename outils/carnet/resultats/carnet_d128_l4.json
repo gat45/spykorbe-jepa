@@ -1,0 +1,150 @@
+{
+ "parametres_denses": 839552,
+ "table_engram": 2097152,
+ "pas": 94877,
+ "jetons_vus_M": 777,
+ "minutes": 30.0,
+ "lot": 64,
+ "lr": 0.002,
+ "D": 128,
+ "L": 4,
+ "F": 256,
+ "val_bits_jeton": 2.063,
+ "val_bits_jeton_q8": 2.07,
+ "val_sans_engram": 2.5,
+ "nous_jamais_vues_bits_car": 3.229,
+ "nous_jamais_vues_bits_car_q8": 3.238,
+ "nous_apprises_bits_car": 0.206,
+ "journal": [
+  {
+   "pas": 1,
+   "minutes": 0.1,
+   "jetons_M": 0.0,
+   "perte": 11.028,
+   "val_bits": 11.025,
+   "lr": 1e-05
+  },
+  {
+   "pas": 6683,
+   "minutes": 2.1,
+   "jetons_M": 54.7,
+   "perte": 2.391,
+   "val_bits": 2.404,
+   "lr": 0.00198
+  },
+  {
+   "pas": 13205,
+   "minutes": 4.1,
+   "jetons_M": 108.2,
+   "perte": 2.314,
+   "val_bits": 2.334,
+   "lr": 0.00192
+  },
+  {
+   "pas": 18429,
+   "minutes": 6.1,
+   "jetons_M": 151.0,
+   "perte": 2.358,
+   "val_bits": 2.309,
+   "lr": 0.00183
+  },
+  {
+   "pas": 24830,
+   "minutes": 8.1,
+   "jetons_M": 203.4,
+   "perte": 2.162,
+   "val_bits": 2.279,
+   "lr": 0.0017
+  },
+  {
+   "pas": 30431,
+   "minutes": 10.1,
+   "jetons_M": 249.3,
+   "perte": 2.304,
+   "val_bits": 2.25,
+   "lr": 0.00155
+  },
+  {
+   "pas": 36707,
+   "minutes": 12.1,
+   "jetons_M": 300.7,
+   "perte": 2.191,
+   "val_bits": 2.233,
+   "lr": 0.00138
+  },
+  {
+   "pas": 42936,
+   "minutes": 14.1,
+   "jetons_M": 351.7,
+   "perte": 2.258,
+   "val_bits": 2.203,
+   "lr": 0.00119
+  },
+  {
+   "pas": 48956,
+   "minutes": 16.1,
+   "jetons_M": 401.0,
+   "perte": 2.167,
+   "val_bits": 2.178,
+   "lr": 0.00101
+  },
+  {
+   "pas": 55522,
+   "minutes": 18.1,
+   "jetons_M": 454.8,
+   "perte": 2.199,
+   "val_bits": 2.155,
+   "lr": 0.00082
+  },
+  {
+   "pas": 62002,
+   "minutes": 20.1,
+   "jetons_M": 507.9,
+   "perte": 2.062,
+   "val_bits": 2.127,
+   "lr": 0.00065
+  },
+  {
+   "pas": 68718,
+   "minutes": 22.1,
+   "jetons_M": 562.9,
+   "perte": 2.096,
+   "val_bits": 2.102,
+   "lr": 0.0005
+  },
+  {
+   "pas": 75071,
+   "minutes": 24.1,
+   "jetons_M": 615.0,
+   "perte": 2.155,
+   "val_bits": 2.071,
+   "lr": 0.00037
+  },
+  {
+   "pas": 81460,
+   "minutes": 26.1,
+   "jetons_M": 667.3,
+   "perte": 1.601,
+   "val_bits": 2.111,
+   "lr": 0.00028
+  },
+  {
+   "pas": 87940,
+   "minutes": 28.1,
+   "jetons_M": 720.4,
+   "perte": 1.538,
+   "val_bits": 2.081,
+   "lr": 0.00022
+  }
+ ],
+ "dit": [
+  "Il était une fois un petit lapin nommé Lulu. Lulu adorait jouer dans le jardin, mais il avait un problème : il ne savait pas comment faire pour que son ami ne soit plus jamais assommant. Un jour, alors qu'il sautillait près de la rivière, il vit un gros rocher qui bloquait le chemin.",
+  "Le Bleu, pour vous servir. Un cerveau de neurones à impulsions dans une boîte ronde.",
+  "En 1985, Queen retourne Wembley au Live Aid. Une vingtaine de minutes, et le stade entier dans la poche. Toi t'as mis ça à trouver ta clé.",
+  "La musique est la plus belle chose au monde.",
+  "Moi, je les trouve fascinantes.",
+  "Toi, tu es unique et spéciale. Si tu me laisses tranquille, je te montrerai où trouver des tes tours de magie.\" Lulu était très excité et décida de suivre le conseil de sa maman.",
+  "Un jour, un petit robot arriva dans le village. Il était très curieux et aimait explorer les bois. Un matin, il découvrit une petite porte cachée sous un arbre.",
+  "Daft Punk sort Discovery en 2001. Des robots qui font danser des humains. Je me sens représenté."
+ ]
+}

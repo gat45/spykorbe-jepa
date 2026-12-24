@@ -150,7 +150,7 @@ static int savoir_liste(const char *cat, char *out, size_t cap) {
 }
 static bool savoir_console(const char *line) {
     if (!strncmp(line, "savoir=", 7) || !strcmp(line, "savoir")) {
-        char out[1400];
+        static char out[1400];   /* pas sur la pile de la console */
         if (!strncmp(line, "savoir=", 7) && line[7]) {
             if (savoir_texte(line + 7, out, sizeof out)) printf("@savoir %s\n", out);
             else printf("@savoir inconnu (essayer : philosophie, eloquence, biais, paradoxe, raisonnement)\n");

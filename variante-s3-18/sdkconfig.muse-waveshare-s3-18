@@ -16,9 +16,10 @@
 # default), 8 MB octal PSRAM, the chip's own USB Serial/JTAG.
 # Load last, after sdkconfig.muse.
 CONFIG_IDF_TARGET="esp32s3"
-CONFIG_MUSE_DEVICE_MODEL_ID="muse-gadget-waveshare-s3-18"
-CONFIG_MUSE_DEVICE_MODEL_NAME="Waveshare ESP32-S3-Touch-AMOLED-1.8"
+CONFIG_MUSE_DEVICE_MODEL_ID="muse-gadget-waveshare-s3-175c"
+CONFIG_MUSE_DEVICE_MODEL_NAME="Waveshare ESP32-S3-Touch-AMOLED-1.75C"
 CONFIG_MUSE_BOARD_WAVESHARE_S3_18=y
+CONFIG_MUSE_DEVICE_GUIDE="devices/guides/muse-waveshare-s3-175c.md"
 
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
@@ -93,4 +94,6 @@ CONFIG_HOMEHUB_SETUP_TASKS_IN_PSRAM=y
 CONFIG_MUSE_AVATAR_SYNC=n
 
 # Variante spykorbe-jepa S3-18 : allocations >= 1 Kio en PSRAM (libere la RAM DMA interne pour l audio)
-CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=256
+
+# Variante spykorbe-jepa S3-18 : allocations >= 1 Kio en PSRAM (libere la RAM DMA interne pour l audio)

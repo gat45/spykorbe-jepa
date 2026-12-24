@@ -175,7 +175,6 @@ static volatile unsigned orb_n_want = 100, orb_n_now = 100, orb_n_save;
 static volatile float orb_grow_req;   /* > 0: the screen plays the growth pulse, log2(after/before) */
 static volatile unsigned orb_n_base = 100;   /* 19/12: the user's choice (slider, >orb.n, card); boosts return to it */
 static volatile unsigned orb_grow_add;       /* neurons added by the last growth: the cloud's somas */
-static int64_t orb_boost_us;                 /* last boost, for the return to the base */
 unsigned orb_neurons(void);
 void orb_set_neurons(unsigned n);
 unsigned orb_neurons(void) { return orb_n_want; }
@@ -183,31 +182,92 @@ void orb_set_neurons(unsigned n) {   /* any task; the worker rebuilds before its
     orb_n_want = orb_n_base = n < ORB_POP_MIN ? ORB_POP_MIN : n > ORB_POP_MAX ? ORB_POP_MAX : n;
     orb_n_save = 1;
 }
-/* 19/12: a real recruitment when spikes burst (the screen's detector): +25 %, at least 25 neurons, up to
-   4x the base and 4000, only with the budget. Not saved: after 30 s of calm the worker steps back. */
-static int orb_boost(void) {
-    unsigned now = orb_n_now, cap = orb_n_base * 4 < ORB_POP_MAX ? orb_n_base * 4 : ORB_POP_MAX;
-    if (!orb_budget_ok || orb_n_want != now || now >= cap) return 0;
-    unsigned add = now / 4 < 25 ? 25 : now / 4;
-    orb_n_want = now + add > cap ? cap : now + add;
-    orb_boost_us = esp_timer_get_time();
-    return 1;
+/* 24/12 : taille du SNN choisie par ce qu'elle rapporte, mesurée sur la carte.
+   Paliers de 25 % (50, 62, 78, ... jusqu'au plafond). À chaque palier occupé, la carte mesure, après 20 s
+   d'adaptation : le temps d'un pas (us) et la qualité de la prédiction de la lecture (erreur du modèle divisée par
+   celle de la meilleure prédiction naïve, < 1 = utile). Pour un palier jamais essayé elle prédit le coût par une
+   droite us = a + b·n ajustée sur les paliers mesurés, et la qualité de façon optimiste (on ne sait qu'en essayant).
+   Toutes les 10 s, au calme : monter si le coût prédit tient dans le budget et que le palier du dessus est inconnu
+   ou meilleur ; descendre si celui du dessous fait aussi bien (moins cher), ou si le pas coûte trop, ou si le
+   modèle du monde prévoit un manque (tight). Plafond = ce que le matériel tient : ORB_POP_MAX, et la PSRAM au-dessus
+   d'une réserve de 1,2 Mo pour le son de Muse. Le choix de l'utilisateur (orb_n_base) reste le plancher. */
+enum { PAL_N = 32, PAL_B = 4, PAL_US_MAX = 8000, PAL_ATTENTE_S = 20 };
+/* Précision des poids de la population : 0 = INT16 (à 100 neurones : le cortex et sa précision par neurone),
+   1 = INT8, 2 = INT4, 3 = INT2. Départ en INT8 ; INT16 seulement si INT4 s'est montré moins bon qu'INT8. */
+static const unsigned PAL_BITS[PAL_B] = {16, 8, 4, 2};
+static volatile unsigned orb_b_want = 0, orb_b_now = 0;   /* au démarrage : le cortex de 100 en INT16 ; INT8 est essayé d'abord */
+typedef struct { float us, q; uint16_t n; uint8_t vus, b; } palier_t;
+static palier_t pal[PAL_N][PAL_B];
+static volatile int pal_sale;   /* tableau à garder en NVS (toutes les mesures, de toute la vie) */
+#include "nvs.h"
+static unsigned orb_plafond_bits(unsigned bits);
+static volatile int pal_tache_en_cours;
+static void pal_tache(void *a) {   /* pile interne : lit ou écrit la flash, puis s'arrête */
+    nvs_handle_t h;
+    if (nvs_open("bleu", a ? NVS_READWRITE : NVS_READONLY, &h) == ESP_OK) {
+        if (a) {
+            uint32_t cfg = orb_n_now | orb_b_now << 16;   /* la taille et la précision choisies, reprises au démarrage */
+            nvs_set_blob(h, "paliers2", pal, sizeof pal); nvs_set_u32(h, "orb_cfg", cfg); nvs_commit(h); pal_sale = 0;
+        } else {
+            static palier_t lu[PAL_N][PAL_B]; size_t n = sizeof lu; uint32_t cfg;
+            if (nvs_get_blob(h, "paliers2", lu, &n) == ESP_OK && n == sizeof lu) memcpy(pal, lu, sizeof pal);
+            if (nvs_get_u32(h, "orb_cfg", &cfg) == ESP_OK) {
+                unsigned cn = cfg & 0xffff, cb = cfg >> 16;
+                if (cb < PAL_B && cn >= orb_n_base && cn <= orb_plafond_bits(PAL_BITS[cb]) && orb_n_want == orb_n_now) { orb_n_want = cn; orb_b_want = cb; }
+                ESP_LOGI("spykorbe", "paliers : reprise de %u INT%u (memoire persistante)", cn, cb < PAL_B ? PAL_BITS[cb] : 0);
+            }
+        }
+        nvs_close(h);
+    }
+    pal_tache_en_cours = 0; vTaskDelete(NULL);
 }
+static void pal_nvs(int ecrire) {
+    if (pal_tache_en_cours) return;
+    pal_tache_en_cours = 1;
+    if (xTaskCreatePinnedToCore(pal_tache, "paliers", 3072, ecrire ? (void *)1 : NULL, 2, NULL, 0) != pdPASS) pal_tache_en_cours = 0;
+}
+static unsigned pal_k(unsigned n) { unsigned k = 0; float v = ORB_POP_MIN; while (k + 1 < PAL_N && v * 1.25f <= n + .5f) { v *= 1.25f; k++; } return k; }
+static unsigned pal_n(unsigned k) { float v = ORB_POP_MIN; while (k--) v *= 1.25f; unsigned n = (unsigned)(v + .5f); return n > ORB_POP_MAX ? ORB_POP_MAX : n; }
+static unsigned orb_plafond_bits(unsigned bits) {   /* mémoire : plus grand bloc de PSRAM moins la réserve */
+    /* Réserve mesurée le 24/12 : sound.play se taille sur la place libre (place_pcm), 256 Kio de bloc lui laissent
+       ~3 s ; on garde aussi 600 Kio de PSRAM libre en tout. Mesuré : le plus grand bloc varie de 392 à 688 Kio. */
+    size_t blk = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM), tot = heap_caps_get_free_size(MALLOC_CAP_SPIRAM), res = 256u * 1024;
+    size_t u1 = blk > res ? blk - res : 0, u2 = tot > 600u * 1024 ? tot - 600u * 1024 : 0;
+    blk = (u1 < u2 ? u1 : u2) + res;   /* pour la ligne suivante : blk - res = ce qu'on peut prendre */
+    unsigned par = sizeof(OrbCell) + 4 + 4 + 8 + 3 + 1 + 5 * 2 + (bits == 16 ? 10 : (5 * bits + 7) / 8);   /* ~5 synapses par neurone */
+    size_t dispo = blk > res ? blk - res : 0;   /* la nouvelle est construite avant que l'ancienne soit libérée */
+    unsigned m = (unsigned)(dispo / par);
+    return m < ORB_POP_MAX ? (m < ORB_POP_MIN ? ORB_POP_MIN : m) : ORB_POP_MAX;
+}
+static unsigned orb_plafond_hw(void) { return orb_plafond_bits(2); }   /* le plus que le matériel tient, en INT2 */
+static float pal_cout(unsigned n) {   /* moindres carrés us = a + b n sur les paliers mesurés */
+    float sn = 0, su = 0, snn = 0, snu = 0, c = 0;
+    for (unsigned k = 0; k < PAL_N; k++) for (unsigned b = 1; b < PAL_B; b++) if (pal[k][b].vus) { float x = pal[k][b].n, y = pal[k][b].us; sn += x; su += y; snn += x * x; snu += x * y; c++; }
+    if (c < 1) return 0;
+    if (c < 2 || snn * c - sn * sn < 1) return su / c * n / (sn / c);   /* un seul point : proportionnel */
+    float b = (c * snu - sn * su) / (c * snn - sn * sn), a = (su - b * sn) / c;
+    return a + b * n;
+}
+static unsigned pal_mont, pal_desc, pal_prix;
+static volatile int viv_demande; static volatile uint32_t viv_info[4];   /* vivant.h : sauvegarde demandée ; seq, sauvées, vie, repris */
+static int64_t pal_force_us;   /* essai forcé à la console : 60 s sans décision automatique */   /* décisions prises, comptées */
+static int orb_boost(void) { return 0; }   /* scene.h : la rafale ne recrute plus, les paliers mesurés décident */
+static Orb *gov_brain;   /* le cortex de 100/200 (muse_pixel.c), mesuré quand la population n'est pas construite */
 /* Orbe worker. The new population starts from the running one's cells and readout. */
 static OrbPop orb_pop_next;   /* built here, then swapped in: nothing large on the worker's 4 KB stack */
 static __attribute__((noinline)) void orb_resize(Orb *o) {
-    unsigned want = orb_n_want;
+    unsigned want = orb_n_want, bw = orb_b_want;
     int64_t t0 = esp_timer_get_time();
-    if (want == 100) {
+    if (want == 100 && bw == 0) {
         if (orb_pop.n) o->net[o->large] = orb_pop.net;
         orb_pop_free(&orb_pop);
         o->phase = 0;   /* 19/12: the brain's challenger cycle starts over (no stale clone or losses) */
     } else {
         const OrbCell *cells = orb_pop.n ? orb_pop.cell : o->cells + 100 * o->large;
         unsigned have = orb_pop.n ? orb_pop.n : 100 + 100 * o->large;
-        if (orb_pop_build(&orb_pop_next, want, cells, have, orb_pop.n ? &orb_pop.net : &o->net[o->large])) {
+        if (orb_pop_build(&orb_pop_next, want, PAL_BITS[bw], cells, have, orb_pop.n ? &orb_pop.net : &o->net[o->large])) {
             ESP_LOGW("spykorbe", "neurons: %u do not fit in PSRAM, staying at %u", want, orb_n_now);
-            orb_n_want = orb_n_now; orb_n_save = 0;
+            orb_n_want = orb_n_now; orb_b_want = orb_b_now; orb_n_save = 0;
             return;
         }
         if (orb_pop.block) ORB_POP_FREE(orb_pop.block);
@@ -215,8 +275,8 @@ static __attribute__((noinline)) void orb_resize(Orb *o) {
         memset(&orb_pop_next, 0, sizeof orb_pop_next);
     }
     if (want > orb_n_now) { orb_grow_add = want - orb_n_now; orb_grow_req = fminf(1.f, log2f((float)want / orb_n_now)); }
-    orb_n_now = want;
-    ESP_LOGI("spykorbe", "neurons: %u (%u synapses, %u KB PSRAM) in %u us", want, orb_pop.n ? orb_pop.syn : 1000,
+    orb_n_now = want; orb_b_now = bw;
+    ESP_LOGI("spykorbe", "neurons: %u INT%u (%u synapses, %u KB PSRAM) in %u us", want, PAL_BITS[bw], orb_pop.n ? orb_pop.syn : 1000,
              orb_pop.bytes / 1024, (unsigned)(esp_timer_get_time() - t0));
     if (orb_n_save && sd_ok) {
         FILE *f = fopen(ORB_SD_NEURONS, "w");
@@ -336,21 +396,61 @@ static void tstat_start(void) {
     if (!ts_now || !ts_prev || xTaskCreatePinnedToCoreWithCaps(tstat_task, "tstat", 3072, NULL, 6, NULL, tskNO_AFFINITY, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
         ESP_LOGW("spykorbe", "task stopwatch not started");
 }
+#include "liens.h"
+/* 24/12 : >poids et l'outil bleu.poids : voir et modifier les poids appris, bloc par bloc. Les blocs : jepa.E (encodeur
+ * 8 x 26), jepa.Et (cible EMA), jepa.P (prédicteur latent 8 x 9), jepa.H (têtes 26 x 11), orbe.w (lecture de l'Orbe 4 x D,
+ * celle du réseau en service). Écrire un poids change ce que la carte prévoit dès le pas suivant ; l'apprentissage
+ * continue ensuite à partir de là, et la sauvegarde normale (JEPA en flash, état vivant) le garde. */
+static float *poids_bloc(const char *nom, int *li, int *co) {
+    if (!strcmp(nom, "jepa.E")) { *li = BJ_Z; *co = BJ_X; return &bj.a.E[0][0]; }
+    if (!strcmp(nom, "jepa.Et")) { *li = BJ_Z; *co = BJ_X; return &bj.a.Et[0][0]; }
+    if (!strcmp(nom, "jepa.P")) { *li = BJ_Z; *co = BJ_Z + 1; return &bj.a.P[0][0]; }
+    if (!strcmp(nom, "jepa.H")) { *li = BJ_X; *co = BJ_U; return &bj.a.H[0][0]; }
+    if (!strcmp(nom, "orbe.w")) {
+        OrbNet *n = orb_pop.n ? &orb_pop.net : gov_brain ? &gov_brain->net[gov_brain->large] : NULL;
+        if (!n) return NULL;
+        *li = 4; *co = ORB_D; return &n->w[0][0];
+    }
+    return NULL;
+}
+static const char *const POIDS_NOMS[] = {"jepa.E", "jepa.Et", "jepa.P", "jepa.H", "orbe.w"};
+/* cmd : "" = résumé de tous les blocs ; "bloc" = ses valeurs ; "bloc,i,j,v" = écrit ; "bloc,raz" = remet à zéro. */
+int orb_poids(const char *cmd, char *o, size_t cap) {
+    int k = 0;
+    if (!cmd || !*cmd) {
+        k = snprintf(o, cap, "neurones=%u precision=INT%d", orb_n_now, orb_b_now ? orb_b_now : 16);
+        for (unsigned b = 0; b < sizeof POIDS_NOMS / sizeof *POIDS_NOMS && k < (int)cap - 120; b++) {
+            int li, co; float *w = poids_bloc(POIDS_NOMS[b], &li, &co); if (!w) continue;
+            float mn = 1e30f, mx = -1e30f, s2 = 0; int nz = 0;
+            for (int i = 0; i < li * co; i++) { float v = w[i]; if (v < mn) mn = v; if (v > mx) mx = v; s2 += v * v; nz += v != 0; }
+            k += snprintf(o + k, cap - k, " %s=%dx%d norme=%.3f min=%+.3f max=%+.3f non_nuls=%d;", POIDS_NOMS[b], li, co, sqrtf(s2), mn, mx, nz);
+        }
+        return k;
+    }
+    char nom[16]; const char *v = strchr(cmd, ','); size_t l = v ? (size_t)(v - cmd) : strlen(cmd);
+    if (l >= sizeof nom) return snprintf(o, cap, "bloc inconnu");
+    memcpy(nom, cmd, l); nom[l] = 0;
+    int li, co; float *w = poids_bloc(nom, &li, &co);
+    if (!w) return snprintf(o, cap, "bloc inconnu : jepa.E, jepa.Et, jepa.P, jepa.H ou orbe.w");
+    if (!v) {
+        k = snprintf(o, cap, "%s %dx%d :", nom, li, co);
+        for (int i = 0; i < li && k < (int)cap - 16; i++) { k += snprintf(o + k, cap - k, " [%d]", i); for (int j = 0; j < co && k < (int)cap - 10; j++) k += snprintf(o + k, cap - k, " %+.3f", w[i * co + j]); }
+        return k;
+    }
+    if (!strcmp(v + 1, "raz")) { memset(w, 0, sizeof(float) * li * co); return snprintf(o, cap, "%s remis à zéro (%d poids)", nom, li * co); }
+    int i, j; float x;
+    if (sscanf(v + 1, "%d,%d,%f", &i, &j, &x) != 3 || i < 0 || i >= li || j < 0 || j >= co || !isfinite(x) || fabsf(x) > 100)
+        return snprintf(o, cap, "forme : %s,ligne,colonne,valeur (ligne < %d, colonne < %d, |valeur| <= 100)", nom, li, co);
+    float avant = w[i * co + j]; w[i * co + j] = x;
+    return snprintf(o, cap, "%s[%d][%d] : %+.4f -> %+.4f", nom, i, j, avant, x);
+}
 static void orb_govern(const float pose[4], const float rates[11], unsigned n, unsigned us, unsigned lag_ms, uint32_t rx, uint32_t tx, int idle) {
     tstat_start();
     gov_awake = !idle;
     if (!idle && lag_ms > gov_lag_ms && lag_ms > tstat_lag) tstat_lag = lag_ms;   /* 19/12: stopwatch */
     if (!idle) { memcpy(gov_rates, rates, sizeof gov_rates); gov_n = n; }
-    if (orb_n_now > orb_n_base && orb_n_want == orb_n_now) {   /* 19/12: back to the base after a boost */
-        int64_t now_us = esp_timer_get_time();
-        if (!orb_budget_ok) orb_n_want = orb_n_base;
-        else if (now_us - orb_boost_us > 30000000) {
-            unsigned d = (orb_n_now - orb_n_base) / 3;
-            if (d < 25) d = orb_n_now - orb_n_base < 25 ? orb_n_now - orb_n_base : 25;
-            orb_n_want = orb_n_now - d;
-            orb_boost_us = now_us - 20000000;   /* the next step in 10 s */
-        }
-    }
+    /* 24/12 : le mode léger ne ramène plus au plancher d'un coup (mesuré : des pics de retard à 150 ms arrivent même à
+       100 neurones, ils annulaient toute croissance) ; la contrainte fait descendre d'un palier (plus bas). */
     /* Validity: a failed read must not feed a stale value into the model or the thermal guard. */
     int64_t gov_now_us = esp_timer_get_time();
     int t_ok = hwj.tsens && hwj.temp_ok && gov_now_us - hwj.temp_us <= 10000000LL;
@@ -365,6 +465,7 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
     if(predict) wm_step(&wm,pose,rates,c);
     else wm.ready=0; /* ne pas apprendre un saut fictif à la reprise */
     bj_step(rates,c);   /* bleu_jepa.h : base commune, mesure seule */
+    if (!idle) liens_pas(rates, c, wm.surprise);   /* liens.h : 1 fois par seconde */
     for (int f = 0; f < 11; f++) gov_lent[f] += .003f * ((isfinite(rates[f]) ? rates[f] : 0) - gov_lent[f]);   /* ~1 min, pour l'aiguilleur */
     if (!idle) conscience_step(pose, rates, c);   /* conscience.h : signatures d'émergence, mesure seule */
     float next_ram_kb=predict ? wm.next[1]*320 : hwj.int_kb;
@@ -384,19 +485,73 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
        until the call is over instead of switching back and forth. */
     int mode = (int)(pose[3] * MUSE_MODE_COUNT + .5f) - 1;
     int busy = !idle && (mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING);
-    /* 23/12 : croissance quand le processeur est libre. Si les deux coeurs restent libres à plus de 40 %
-       pendant 10 s, sans appel vocal ni contrainte, le SNN recrute (+25 %, au plus 4x la base, via orb_boost).
-       Tant que le CPU reste libre au-dessus de 30 %, la croissance est gardée ; sinon le retour à la base
-       existant (après 30 s) la défait. */
-    {
-        static unsigned free_s; static int64_t last_us;
+    /* 24/12 : paliers (voir plus haut), en taille ET en précision. Mesure à chaque pas normal ; décision toutes les 10 s. */
+    const OrbNet *NET = orb_pop.n ? &orb_pop.net : gov_brain ? &gov_brain->net[gov_brain->large] : NULL;
+    unsigned NCUR = orb_pop.n ? orb_pop.n : orb_n_now, B0 = orb_b_now;
+    if (NET && !idle) {
+        static unsigned pk = 99, pb = 99, steps; static float sus, em, en, prev_pred[4], prev_u[4]; static int64_t depuis, dec, reexp, garde;
+        static int prev_ok;
         int64_t t = esp_timer_get_time();
-        if (t - last_us >= 1000000) { last_us = t;
-            int ok = !idle && !busy && !tight && gov_level == 0 && !gov_force;
-            free_s = ok && gov_idle_pm > 400 ? free_s + 1 : 0;
-            if (free_s >= 10) { if (orb_boost()) gov_grow_n++; free_s = 0; }
-            else if (ok && gov_idle_pm > 300 && orb_n_now > orb_n_base) orb_boost_us = t;   /* garde */
+        static int64_t sauve; static int charge;
+        if (!charge) { charge = 1; sauve = t; pal_nvs(0); }   /* les tests d'avant : souvenirs de toute la vie */
+        else if (pal_sale && t - sauve > 300000000LL) { sauve = t; pal_nvs(1); }   /* toutes les 5 min s'il y a du neuf */
+        { static uint32_t cfg_vu; uint32_t c = orb_n_now | orb_b_now << 16; if (cfg_vu && c != cfg_vu && t - depuis > 120000000LL) { pal_sale = 1; } if (!cfg_vu || t - depuis > 120000000LL) cfg_vu = c; }
+        unsigned k = pal_k(NCUR);
+        /* Qualité, mesurée ici sur la même fenêtre : erreur de la prédiction de la lecture (faite au pas d'avant)
+           divisée par celle de « rien ne change » (l'entrée d'avant). < 1 : le réseau prédit mieux que la persistance. */
+        float de_m = 0, de_n = 0;
+        for (int j = 0; j < 4; j++) { float a = pose[j] - prev_pred[j], b = pose[j] - prev_u[j]; de_m += a * a; de_n += b * b; }
+        int mesurable = prev_ok && isfinite(de_m) && isfinite(de_n);
+        for (int j = 0; j < 4; j++) { prev_pred[j] = NET->pred[j]; prev_u[j] = pose[j]; }
+        prev_ok = 1;
+        if (k != pk || B0 != pb || NCUR != orb_n_now || orb_b_want != B0) { pk = k; pb = B0; depuis = t; steps = 0; sus = 0; em = en = 0; }
+        else if (t - depuis > PAL_ATTENTE_S * 1000000LL && mesurable) {
+            steps++; sus += us; em += de_m; en += de_n;
+            if (steps >= 50) {   /* ~5 s de pas : un point de mesure */
+                if (en > 1e-6f) {   /* entrée immobile : rien à juger */
+                    float qv = em / en, uv = sus / steps; palier_t *P = &pal[k][B0];
+                    P->n = (uint16_t)NCUR; P->b = (uint8_t)B0;
+                    P->us = P->vus ? P->us + .3f * (uv - P->us) : uv; P->q = P->vus ? P->q + .3f * (qv - P->q) : qv;
+                    if (P->vus < 255) P->vus++;
+                    pal_sale = 1;
+                }
+                steps = 0; sus = 0; em = en = 0;
+            }
         }
+        int ok = !busy && !tight && gov_level == 0 && !gov_force && orb_n_want == orb_n_now && orb_b_want == B0;
+        if (t - dec >= 10000000 && ok && pal[k][B0].vus >= 2) {
+            dec = t;
+            if (t - reexp > 600000000LL) {   /* le réseau apprend : les voisins jugés moins bons sont réessayés toutes les 10 min */
+                reexp = t; if (k + 1 < PAL_N) pal[k + 1][B0].vus = 0; if (B0 + 1 < PAL_B) pal[k][B0 + 1].vus = 0;
+            }
+            /* Candidats : plus de neurones, moins de bits, moins de neurones, plus de bits. Le meilleur q l'emporte ;
+               à 2 % près, le moins cher (mémoire puis temps). Un voisin jamais mesuré est essayé (on ne sait qu'en
+               mesurant). INT16 n'est essayé que si INT4 a été moins bon qu'INT8 à cette taille. */
+            const palier_t *C = &pal[k][B0];
+            unsigned up = pal_n(k + 1), dn = k ? pal_n(k - 1) : NCUR;
+            if (k == pal_k(100) && NCUR == 100) dn = NCUR;
+            struct { unsigned n, b; } cand[4] = {{up, B0}, {NCUR, B0 + 1}, {dn, B0}, {NCUR, B0 ? B0 - 1 : B0}};
+            int choix = -1; float best = C->q;
+            if (C->us > PAL_US_MAX && dn >= orb_n_base && dn < NCUR) { choix = 2; pal_prix++; }
+            else for (int c = 0; c < 4; c++) {
+                unsigned n = cand[c].n, b = cand[c].b;
+                if (b >= PAL_B || (n == NCUR && b == B0) || n < orb_n_base || n > orb_plafond_bits(PAL_BITS[b])) continue;
+                if (b == 0 && B0 == 1 && !(pal[k][2].vus >= 2 && pal[k][2].q > pal[k][1].q * 1.02f)) continue;   /* INT16 si indispensable */
+                const palier_t *P = &pal[pal_k(n)][b];
+                if (!P->vus) { if (pal_cout(n) <= PAL_US_MAX && (c == 0 || c == 1)) { choix = c; break; } continue; }   /* explorer vers le moins cher ou le plus grand */
+                if (P->us > PAL_US_MAX) continue;
+                int moins_cher = n < NCUR || b > B0;
+                if (P->q < best * .98f || (moins_cher && P->q <= C->q * 1.02f && choix < 0)) { choix = c; best = P->q; }
+            }
+            if (choix >= 0 && t - garde > 30000000 && t - pal_force_us > 60000000) {
+                garde = t;
+                orb_n_want = cand[choix].n; orb_b_want = cand[choix].b;
+                if (cand[choix].n > NCUR) { pal_mont++; gov_grow_n++; } else if (cand[choix].n < NCUR) pal_desc++;
+                ESP_LOGI("spykorbe", "paliers : %u INT%u -> %u INT%u (ici %.0f us q=%.3f ; plafond materiel %u)",
+                         NCUR, PAL_BITS[B0], orb_n_want, PAL_BITS[orb_b_want], C->us, C->q, orb_plafond_hw());
+            }
+        }
+        if (tight && NCUR > orb_n_base && orb_n_want == orb_n_now && t - dec >= 2000000) { dec = t; unsigned d = k ? pal_n(k - 1) : NCUR; orb_n_want = d < orb_n_base ? orb_n_base : d; }
     }
     unsigned want = gov_level;
     if (gov_force) want = gov_force == 2 ? 0 : gov_force == 1 ? 1 : gov_force;   /* 1 lean, 2 normal, 3/4 = 50/25 cells */
@@ -456,6 +611,7 @@ void bleu_stats_get(bleu_stats_t *s) {
     s->batt_mv = hwj.batt_ok ? hwj.batt_mv : 0;
     s->rssi = hwj.wifi && hwj.rssi_ok ? hwj.rssi : 0;
     s->neurones = orb_n_now; s->base = orb_n_base; s->croissances = gov_grow_n;
+    s->plafond = orb_plafond_hw();
     s->gain_pm = (int)(bj_gain(NULL, NULL, NULL, NULL, NULL) * 1000);
     s->surprise = bj.surprise; s->pas = bj.a.n; s->jepa = atomic_load(&bj_on);
     unsigned n = gov_hist_n, k = n < BLEU_HIST ? n : BLEU_HIST;
@@ -470,6 +626,25 @@ bool orb_console(const char *line) {
     conscience_external();   /* une commande de console n'est pas une initiative */
     if (bj_console(line)) return true;   /* bleu_jepa.h */
     if (conscience_console(line)) return true;   /* conscience.h */
+    if (!strcmp(line, "orb.paliers")) {
+        printf("@paliers psram_libre=%uK plus_grand_bloc=%uK ", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024));
+        printf("n=%u INT%u base=%u plafond_hw=%u (INT8 %u, INT16 %u) montees=%u descentes=%u trop_cher=%u :", orb_n_now, PAL_BITS[orb_b_now], orb_n_base,
+               orb_plafond_hw(), orb_plafond_bits(8), orb_plafond_bits(16), pal_mont, pal_desc, pal_prix);
+        for (unsigned k = 0; k < PAL_N; k++) for (unsigned b = 0; b < PAL_B; b++) if (pal[k][b].vus)
+            printf(" %u/INT%u:%.0fus,q=%.3f,x%u", pal[k][b].n, PAL_BITS[b], pal[k][b].us, pal[k][b].q, pal[k][b].vus);
+        printf("\n"); return true;
+    }
+    if (!strncmp(line, "orb.", 4) && (!strcmp(line + 4, "poids") || !strncmp(line + 4, "poids=", 6) || !strcmp(line + 4, "liens"))) line += 4;   /* >orb.poids, >orb.liens aussi */
+    if (!strcmp(line, "poids") || !strncmp(line, "poids=", 6)) { static char t[3000]; orb_poids(line[5] ? line + 6 : "", t, sizeof t); printf("@poids %s\n", t); return true; }
+    if (!strcmp(line, "liens")) { static char t[1400]; orb_liens(t, sizeof t, 8); printf("@liens %s\n", t); return true; }
+    if (!strcmp(line, "orb.vivant")) { viv_demande = 1; printf("@vivant seq=%u sauvees=%u vie_s=%u repris=%u (sauvegarde demandee)\n", (unsigned)viv_info[0], (unsigned)viv_info[1], (unsigned)viv_info[2], (unsigned)viv_info[3]); return true; }
+    if (!strncmp(line, "orb.paliers=", 12)) {   /* essai forcé : >orb.paliers=N,BITS */
+        unsigned n = 0, b = 8; sscanf(line + 12, "%u,%u", &n, &b);
+        unsigned bi = b == 16 ? 0 : b == 4 ? 2 : b == 2 ? 3 : 1;
+        if (n >= ORB_POP_MIN && n <= orb_plafond_bits(b)) { orb_n_want = n; orb_b_want = bi; pal_force_us = esp_timer_get_time(); printf("@paliers essai %u INT%u\n", n, PAL_BITS[bi]); }
+        else printf("@paliers refuse %u (plafond INT%u %u)\n", n, b, orb_plafond_bits(b));
+        return true;
+    }
     if (!strcmp(line, "orb.grow")) { printf("@grow idle_pm=%u n=%u base=%u want=%u croissances=%u level=%u\n", gov_idle_pm, orb_n_now, orb_n_base, orb_n_want, gov_grow_n, gov_level); return true; }
     const char *v = strchr(line, '=');
     if (!strcmp(line, "orb.status")) {

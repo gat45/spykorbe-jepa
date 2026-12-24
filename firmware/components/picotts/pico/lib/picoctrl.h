@@ -44,7 +44,10 @@ extern "C" {
 /* temporarily increased for preprocessing
 #define PICOCTRL_DEFAULT_ENGINE_SIZE 200000
 */
-#define PICOCTRL_DEFAULT_ENGINE_SIZE 1000000
+/* SpykOrbe 24/12 : 1 000 000 demandait un bloc de PSRAM de 1,1 Mo que la carte n'a presque jamais (plus grand bloc mesuré
+   392 à 1344 Kio) : moteur refusé (-30). Essai du 24/12 : 600 000 dans 760 000 refusé aussi : le moteur se taille sur le bloc disponible. */
+extern unsigned picoctrl_engine_size;   /* SpykOrbe : fixé par esp_picotts.c selon la place, réserve du système déduite */
+#define PICOCTRL_DEFAULT_ENGINE_SIZE picoctrl_engine_size
 
 typedef struct picoctrl_engine * picoctrl_Engine;
 

@@ -19,6 +19,7 @@
 #include "esp_rom_crc.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "nvs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -216,17 +217,43 @@ static int reconnait(const int16_t *pcm, size_t n, float *conf)
 #define GARDES 2
 #define SEUIL_MIN 6.f
 #define SEUIL_MAX 10.5f   /* une phrase quelconque commence vers 10,9 (mesures du 24/12) */
-#define GAB_N (EC_N * GMAX)
+/* 24/12 : tes demandes à toi, en plus des EC_N fixes : NX phrases que tu choisis (« quand je dis ..., réponds ... »),
+ * numéros EC_N + 1 + k (EC_N reste « autre »). Gardées en NVS bleu/dem_x ; leurs gabarits avec les autres. */
+#define NX 32
+#define CL (EC_N + 1 + NX)
+#define GAB_N ((EC_N + NX) * GMAX)
 #define GAB_OFF 0xF00000u
-#define GAB_TAILLE 0x40000u   /* de 0xF00000 à la fin des 16 Mo il reste 1 Mo ; même format, les gabarits d'avant sont relus */
+#define GAB_TAILLE 0x80000u   /* 0xF00000-0xF80000 ; l'état vivant suit (avatar/vivant.h) ; même format, les gabarits d'avant sont relus */
 typedef struct { uint8_t c, n; int8_t q[DTMAX][DB]; } gab_t;   /* q = valeur / 0,25 */
 typedef struct { char magic[4]; uint32_t version, ng, crc; uint32_t rsv[4]; } gab_tete_t;
-static gab_t *s_g;               /* GAB_N gabarits en PSRAM */
+static gab_t *s_g;               /* s_cap gabarits en PSRAM (au plus GAB_N) : grandit par 16, pour ne pas prendre 432 Kio d'avance */
+static unsigned s_cap;
 static unsigned s_ng;
 static float s_seuil_dtw = 9.f;  /* 1,6 x l'écart médian entre deux répétitions (PC : 5,6 et 6,1 ; phrase quelconque >= 10,9) */
 static bool s_g_charge;
 static int s_app_c = -1, s_app_guide = -1, s_app_rep;   /* enrôlement armé : demande, parcours guidé, répétition */
 static struct { float d1, d2; unsigned ms; int c; } s_dd = {.c = -1};
+typedef struct { char dit[48], rep[128]; } dem_x_t;
+static dem_x_t *s_x;             /* NX demandes à toi, en PSRAM ; dit[0] == 0 : place libre */
+static bool s_x_charge;
+static void x_charge(void)
+{
+    if (s_x_charge) return;
+    s_x_charge = true;
+    if (!(s_x = heap_caps_calloc(NX, sizeof(dem_x_t), MALLOC_CAP_SPIRAM))) return;
+    nvs_handle_t h; size_t n = NX * sizeof(dem_x_t);
+    if (nvs_open("bleu", NVS_READONLY, &h) == ESP_OK) { if (nvs_get_blob(h, "dem_x", s_x, &n) != ESP_OK) memset(s_x, 0, NX * sizeof(dem_x_t)); nvs_close(h); }
+}
+static bool x_sauve(void)
+{
+    nvs_handle_t h; bool ok = false;
+    if (s_x && nvs_open("bleu", NVS_READWRITE, &h) == ESP_OK) { ok = nvs_set_blob(h, "dem_x", s_x, NX * sizeof(dem_x_t)) == ESP_OK && nvs_commit(h) == ESP_OK; nvs_close(h); }
+    return ok;
+}
+static bool est_x(int c) { return c > EC_N && c < CL && s_x && s_x[c - EC_N - 1].dit[0]; }
+bool bleu_demande_nouvelle(const char *dit, const char *rep, int *ko);
+bool bleu_demande_oublie(int k);
+static const char *nom_c(int c) { return c >= 0 && c <= EC_N ? ec_nom[c] : est_x(c) ? s_x[c - EC_N - 1].dit : "-"; }
 
 static void mel_init(void)
 {
@@ -307,7 +334,7 @@ static float dtw(const float a[DTMAX][DB], int n, const gab_t *g)
  * toutes les paires : Muse apporte d'autres formulations (« bonjour », « salut »), éloignées sans être mal dites. */
 static void gab_seuil(void)
 {
-    static float v[EC_N * GMAX]; int nv = 0;
+    static float v[GAB_N]; int nv = 0;
     static float f[DTMAX][DB];
     for (unsigned i = 0; i < s_ng; i++) {
         float m = 1e9f; bool charge_f = false;
@@ -329,13 +356,17 @@ static void gab_charge(void)
 {
     if (s_g_charge) return;
     s_g_charge = true;
-    s_g = heap_caps_calloc(GAB_N, sizeof(gab_t), MALLOC_CAP_SPIRAM);
+    x_charge();
     const esp_partition_t *p = gab_part();
+    gab_tete_t h0 = {0};
+    if (p) (void)esp_partition_read(p, GAB_OFF, &h0, sizeof h0);
+    s_cap = (!memcmp(h0.magic, "GABA", 4) && h0.ng <= GAB_N ? h0.ng : 0) + 16; if (s_cap > GAB_N) s_cap = GAB_N;
+    s_g = heap_caps_calloc(s_cap, sizeof(gab_t), MALLOC_CAP_SPIRAM);
     if (!s_g || !p || p->size < GAB_OFF + GAB_TAILLE) return;
     gab_tete_t h;
     if (esp_partition_read(p, GAB_OFF, &h, sizeof h) != ESP_OK || memcmp(h.magic, "GABA", 4) || h.version != 1 || h.ng > GAB_N) return;
     if (esp_partition_read(p, GAB_OFF + sizeof h, s_g, h.ng * sizeof(gab_t)) != ESP_OK) return;
-    if (esp_rom_crc32_le(0, (const uint8_t *)s_g, h.ng * sizeof(gab_t)) != h.crc) { ESP_LOGW(TAG, "gabarits : crc faux, ignorés"); memset(s_g, 0, GAB_N * sizeof(gab_t)); return; }
+    if (esp_rom_crc32_le(0, (const uint8_t *)s_g, h.ng * sizeof(gab_t)) != h.crc) { ESP_LOGW(TAG, "gabarits : crc faux, ignorés"); memset(s_g, 0, s_cap * sizeof(gab_t)); return; }
     s_ng = h.ng; gab_seuil();
     ESP_LOGI(TAG, "gabarits d'écoute : %u (seuil %.2f)", s_ng, s_seuil_dtw);
 }
@@ -355,7 +386,11 @@ static void gab_ajoute(int c, const float f[DTMAX][DB], int n)
     for (unsigned i = 0; i < s_ng; i++) if (s_g[i].c == c) { if (deja == GARDES) vieux = (int)i; deja++; }
     gab_t *g;
     if (deja >= GMAX) { memmove(&s_g[vieux], &s_g[vieux + 1], (s_ng - vieux - 1) * sizeof(gab_t)); s_ng--; }
-    if (s_ng >= GAB_N) return;
+    if (s_ng >= s_cap) {
+        unsigned nc = s_cap + 16 > GAB_N ? GAB_N : s_cap + 16; gab_t *q = nc > s_cap ? heap_caps_realloc(s_g, nc * sizeof(gab_t), MALLOC_CAP_SPIRAM) : NULL;
+        if (!q) { ESP_LOGW(TAG, "gabarits : plus de place (%u)", s_ng); return; }
+        s_g = q; s_cap = nc;
+    }
     g = &s_g[s_ng++]; g->c = (uint8_t)c; g->n = (uint8_t)n;
     for (int t = 0; t < n; t++) for (int b = 0; b < DB; b++) { float q = roundf(f[t][b] * 4.f); g->q[t][b] = (int8_t)(q > 127 ? 127 : q < -127 ? -127 : q); }
     gab_seuil();
@@ -365,10 +400,10 @@ static int reconnait_dtw(const int16_t *pcm, size_t n, float *d1o)
     static float f[DTMAX][DB];
     int64_t t0 = esp_timer_get_time();
     int nt = car_dtw(pcm, n, f);
-    float best[EC_N]; for (int c = 0; c < EC_N; c++) best[c] = 1e9f;
-    for (unsigned i = 0; nt > 0 && i < s_ng; i++) { float d = dtw(f, nt, &s_g[i]); if (d < best[s_g[i].c]) best[s_g[i].c] = d; }
+    float best[CL]; for (int c = 0; c < CL; c++) best[c] = 1e9f;
+    for (unsigned i = 0; nt > 0 && i < s_ng; i++) { if (s_g[i].c >= CL || (s_g[i].c > EC_N && !est_x(s_g[i].c))) continue; float d = dtw(f, nt, &s_g[i]); if (d < best[s_g[i].c]) best[s_g[i].c] = d; }
     int c1 = -1; float d1 = 1e9f, d2 = 1e9f;
-    for (int c = 0; c < EC_N; c++) { if (best[c] < d1) { d2 = d1; d1 = best[c]; c1 = c; } else if (best[c] < d2) d2 = best[c]; }
+    for (int c = 0; c < CL; c++) { if (best[c] < d1) { d2 = d1; d1 = best[c]; c1 = c; } else if (best[c] < d2) d2 = best[c]; }
     s_dd.d1 = d1; s_dd.d2 = d2; s_dd.ms = (esp_timer_get_time() - t0) / 1000; s_dd.c = c1; *d1o = d1;
     if (c1 < 0 || d1 > s_seuil_dtw || (d2 < 1e8f && d2 / d1 < 1.05f)) return -1;
     return c1;
@@ -389,13 +424,13 @@ static void guide_annonce(void)
 {
     static char t[240];
     int i = forme_de(s_app_c);
-    const char *f = i >= 0 ? ec_formes[i].t : ec_nom[s_app_c];
+    const char *f = i >= 0 ? ec_formes[i].t : nom_c(s_app_c);
     s_app_vu = esp_timer_get_time();
     if (s_app_rep) snprintf(t, sizeof t, "Encore une fois : %s.", f);
     else snprintf(t, sizeof t, "Appuie, et dis : %s.", f);
     muse_state_poke();
-    ESP_LOGI(TAG, "a dire (%d/%d, fois %d) : %s", s_app_c + 1, EC_N, s_app_rep + 1, f);
-    muse_state_set_caption("%d/%d Appuie et dis : %s", s_app_c + 1, EC_N, f);   /* à l'écran aussi, si l'annonce est coupée */
+    ESP_LOGI(TAG, "a dire (%d/%d, fois %d) : %s", s_app_c + 1, s_app_c > EC_N ? CL : EC_N, s_app_rep + 1, f);
+    muse_state_set_caption("%d/%d Appuie et dis : %s", s_app_c + 1, s_app_c > EC_N ? CL : EC_N, f);   /* à l'écran aussi, si l'annonce est coupée */
     (void)dire_reg(1, t);
 }
 /* muse_voice.c : même avec Muse, cet appui est pour moi. Abandonné 3 min, l'apprentissage rend la touche. */
@@ -422,13 +457,13 @@ static bool enrole(const int16_t *pcm, size_t n)
     s_app_vu = esp_timer_get_time();
     if (nt < 6) {
         int i = forme_de(s_app_c);
-        ESP_LOGI(TAG, "rien entendu pour %s (%d trames)", ec_nom[s_app_c], nt);
-        muse_state_set_caption("Rien entendu. Redis : %s", i >= 0 ? ec_formes[i].t : ec_nom[s_app_c]);
+        ESP_LOGI(TAG, "rien entendu pour %s (%d trames)", nom_c(s_app_c), nt);
+        muse_state_set_caption("Rien entendu. Redis : %s", i >= 0 ? ec_formes[i].t : nom_c(s_app_c));
         (void)dire_reg(1, "Je n'ai rien entendu. Recommence, plus près."); return true;
     }
     gab_ajoute(s_app_c, f, nt);
     bool ok = gab_sauve();
-    ESP_LOGI(TAG, "appris : %s, %d trames, %u gabarits, seuil %.2f, %s", ec_nom[s_app_c], nt, s_ng, s_seuil_dtw, ok ? "gardé en flash" : "flash refusée");
+    ESP_LOGI(TAG, "appris : %s, %d trames, %u gabarits, seuil %.2f, %s", nom_c(s_app_c), nt, s_ng, s_seuil_dtw, ok ? "gardé en flash" : "flash refusée");
     if (s_app_guide >= 0) {
         if (++s_app_rep < 2) { guide_annonce(); return true; }
         s_app_rep = 0;
@@ -440,7 +475,8 @@ static bool enrole(const int16_t *pcm, size_t n)
         }
         guide_annonce(); return true;
     }
-    s_app_c = -1;
+    if (s_app_c > EC_N && ++s_app_rep < 2) { guide_annonce(); return true; }   /* une demande à toi : deux fois */
+    s_app_c = -1; s_app_rep = 0;
     (void)dire_reg(1, "C'est noté.");
     return true;
 }
@@ -467,10 +503,15 @@ static void comprendre(const int16_t *pcm, size_t n)
     int reg = bleu_registre(); if (reg != 2) reg = 1;
     static char t[300], m[120];
     const char *dire;
+    if (s_ng && est_x(c) && !(s_relais && s_dd.d2 < 1e8f && s_dd.d2 < MARGE_SURE * s_dd.d1)) {   /* une demande à toi */
+        s_d.compris++;
+        ESP_LOGI(TAG, "entendu %u ms : la tienne « %s » (DTW %.2f / 2e %.2f, seuil %.2f) -> « %s »", (unsigned)(n / 16), nom_c(c), s_dd.d1, s_dd.d2, s_seuil_dtw, s_x[c - EC_N - 1].rep);
+        vTaskDelay(pdMS_TO_TICKS(150)); (void)dire_reg((unsigned)reg, s_x[c - EC_N - 1].rep); return;
+    }
     bool ok = c >= 0 && c < EC_N && conf >= seuil;
     if (s_relais && (!ok || (s_ng && s_dd.d2 < 1e8f && s_dd.d2 < MARGE_SURE * s_dd.d1))) {
         s_laisse = true;
-        ESP_LOGI(TAG, "pas sûr (plus proche %s, %.2f / %.2f, seuil %.2f) : à Muse", s_dd.c >= 0 ? ec_nom[s_dd.c] : "-", s_dd.d1, s_dd.d2, s_seuil_dtw);
+        ESP_LOGI(TAG, "pas sûr (plus proche %s, %.2f / %.2f, seuil %.2f) : à Muse", nom_c(s_dd.c), s_dd.d1, s_dd.d2, s_seuil_dtw);
         return;
     }
     if (!ok) dire = ec_pas_compris[reg - 1][esp_random() & 1];
@@ -488,7 +529,7 @@ static void comprendre(const int16_t *pcm, size_t n)
         if (ec_mesure[c] && strstr(dire, "%s")) { bleu_mesure_de(ec_mesure[c], m, sizeof m); snprintf(t, sizeof t, dire, m); dire = t; }
     }
     ESP_LOGI(TAG, "entendu %u ms : %s (DTW %.2f / 2e %.2f, seuil %.2f, plus proche %s), %u ms de calcul -> « %s »", (unsigned)(n / 16),
-             c >= 0 && c <= EC_N ? ec_nom[c] : "?", s_dd.d1, s_dd.d2, s_seuil_dtw, s_dd.c >= 0 ? ec_nom[s_dd.c] : "-", s_d.ms_car + s_d.ms_res, dire);
+             c >= 0 && c <= EC_N ? ec_nom[c] : "?", s_dd.d1, s_dd.d2, s_seuil_dtw, nom_c(s_dd.c), s_d.ms_car + s_d.ms_res, dire);
     if (!strcmp(c >= 0 && c < EC_N ? ec_nom[c] : "", "tais_toi") && ok) bleu_taire();
     vTaskDelay(pdMS_TO_TICKS(150));
     (void)dire_reg((unsigned)reg, dire);
@@ -518,6 +559,8 @@ static void comprendre_tache(void *a)
  * formulations d'une demande connue, ce son devient un exemple de plus. Tout le reste est ignoré : ni son ni texte gardé. */
 static char s_prof[96];
 static struct { unsigned vus, appris; } s_pr;
+static volatile bool s_prof_on = true;   /* mode prof (page Mesures, >prof=on|off), gardé en NVS bleu/prof */
+static void ph_ajoute(const char *t);
 static void simple(const char *t, char *o, size_t cap)   /* minuscules sans accent ni ponctuation, un espace entre les mots */
 {
     size_t k = 0;
@@ -614,20 +657,20 @@ bool bleu_appel_texte(const char *simplifie)
     strlcpy(s_appel.reste, reste, sizeof s_appel.reste); s_appel.q = q;
     return xTaskCreatePinnedToCore(appel_tache, "appel", 6144, NULL, 3, NULL, 0) == pdPASS;
 }
-void bleu_prof_texte(const char *t) { s_prof_reste[0] = 0; if (t) { simple(t, s_prof, sizeof s_prof); (void)bleu_appel_texte(s_prof); } else s_prof[0] = 0; }
+void bleu_prof_texte(const char *t) { s_prof_reste[0] = 0; if (t) { ph_ajoute(t); simple(t, s_prof, sizeof s_prof); (void)bleu_appel_texte(s_prof); } else s_prof[0] = 0; }
 static int s_prof_c;
 static void prof_tache(void *a)
 {
     (void)a;
     static float f[DTMAX][DB];
     int nt = car_dtw(s_c.pcm, s_c.n, f);
-    if (nt < 6) ESP_LOGI(TAG, "Muse professeur : %s, son trop court", ec_nom[s_prof_c]);
+    if (nt < 6) ESP_LOGI(TAG, "Muse professeur : %s, son trop court", nom_c(s_prof_c));
     else {
         gab_ajoute(s_prof_c, f, nt);
         bool ok = gab_sauve(); s_pr.appris++;
-        ESP_LOGI(TAG, "Muse professeur : appris %s (%d trames, %u exemples, %u en tout, seuil %.2f, %s)", ec_nom[s_prof_c], nt,
+        ESP_LOGI(TAG, "Muse professeur : appris %s (%d trames, %u exemples, %u en tout, seuil %.2f, %s)", nom_c(s_prof_c), nt,
                  appris_de(s_prof_c), s_ng, s_seuil_dtw, ok ? "gardé en flash" : "flash refusée");
-        char h[64]; snprintf(h, sizeof h, "Appris avec Muse : %s", ec_formes[forme_de(s_prof_c)].t);
+        char h[64]; snprintf(h, sizeof h, "Appris avec Muse : %s", forme_de(s_prof_c) >= 0 ? ec_formes[forme_de(s_prof_c)].t : nom_c(s_prof_c));
         muse_state_set_hint(h);
     }
     xSemaphoreGive(s_c.fini);
@@ -636,10 +679,12 @@ static void prof_tache(void *a)
 void bleu_prof(const int16_t *pcm, size_t n)
 {
     static char x[96];
-    if (!pcm || !s_prof[0] || s_essai_ok) return;
+    if (!pcm || !s_prof[0] || s_essai_ok || !s_prof_on) return;
     s_pr.vus++; s_prof_c = -1;
     for (int i = 0; i < EC_NF && s_prof_c < 0; i++) if (ec_formes[i].c < EC_N) { simple(ec_formes[i].t, x, sizeof x); if (!strcmp(x, s_prof) || (s_prof_reste[0] && !strcmp(x, s_prof_reste))) s_prof_c = ec_formes[i].c; }
     s_prof[0] = 0;
+    x_charge();
+    for (int k = 0; k < NX && s_prof_c < 0 && s_x; k++) if (s_x[k].dit[0] && (!strcmp(s_x[k].dit, s_prof) || (s_prof_reste[0] && !strcmp(s_x[k].dit, s_prof_reste)))) s_prof_c = EC_N + 1 + k;
     if (s_prof_c < 0 || n > 16000 * 8) { ESP_LOGI(TAG, "Muse professeur : pas une demande connue, rien gardé"); return; }
     if (!s_g || (!s_c.fini && !(s_c.fini = xSemaphoreCreateBinary()))) return;
     s_c.pcm = pcm; s_c.n = n;
@@ -672,7 +717,8 @@ static void essai(void *a)
     (void)a;
     static const uint16_t TB[3][2] = {{100, 100}, {112, 92}, {90, 108}};   /* vitesse %, hauteur % */
     gab_t *sauve = s_g; unsigned ng0 = s_ng; float seuil0 = s_seuil_dtw;
-    s_g = heap_caps_calloc(GAB_N, sizeof(gab_t), MALLOC_CAP_SPIRAM); s_ng = 0;
+    unsigned cap0 = s_cap; s_cap = EC_N * GMAX;
+    s_g = heap_caps_calloc(s_cap, sizeof(gab_t), MALLOC_CAP_SPIRAM); s_ng = 0;
     unsigned bon = 0, n = 0, rej = 0, faux = 0, na = 0, ms = 0;
     int64_t t0 = esp_timer_get_time();
     static float f[DTMAX][DB];
@@ -696,7 +742,7 @@ static void essai(void *a)
     }
     printf("@ecoute.essai fini : demandes %u/%u justes (%.1f %%), %u refusées ; phrases quelconques acceptées à tort %u/%u ; %u ms par phrase ; seuil %.2f ; %u s\n",
            bon, n, n ? 100.f * bon / n : 0.f, rej, faux, na, (n + na) ? ms / (n + na) : 0, s_seuil_dtw, (unsigned)((esp_timer_get_time() - t0) / 1000000));
-    heap_caps_free(s_g); s_g = sauve; s_ng = ng0; s_seuil_dtw = seuil0;
+    heap_caps_free(s_g); s_g = sauve; s_ng = ng0; s_cap = cap0; s_seuil_dtw = seuil0;
     s_essai_ok = false;
     vTaskDelete(NULL);
 }
@@ -705,9 +751,9 @@ static void essai(void *a)
 void bleu_ecoute_info(char *dem, size_t cap, unsigned *ex, unsigned *entendues, unsigned *comprises, const char **derniere, unsigned *de_muse)
 {
     size_t k = 0; dem[0] = 0;
-    for (int c = 0; c < EC_N && k + 24 < cap; c++) { int m = 0; for (unsigned i = 0; i < s_ng; i++) m += s_g[i].c == c; if (m) k += snprintf(dem + k, cap - k, "%s%s:%d", k ? ", " : "", ec_nom[c], m); }
+    for (int c = 0; c < CL && k + 24 < cap; c++) { if (c >= EC_N && !est_x(c)) continue; int m = 0; for (unsigned i = 0; i < s_ng; i++) m += s_g[i].c == c; if (m) k += snprintf(dem + k, cap - k, "%s%s:%d", k ? ", " : "", nom_c(c), m); }
     *ex = s_ng; *entendues = s_d.n; *comprises = s_d.compris; *de_muse = s_pr.appris;
-    *derniere = s_d.n && s_d.dernier >= 0 && s_d.dernier <= EC_N ? ec_nom[s_d.dernier] : "aucune";
+    *derniere = s_d.n && s_d.dernier >= 0 ? nom_c(s_d.dernier) : "aucune";
 }
 bool bleu_ecoute_console(const char *line)
 {
@@ -715,8 +761,8 @@ bool bleu_ecoute_console(const char *line)
         bool p = charge();
         gab_charge();
         printf("@ecoute gabarits=%u muse_prof=%u/%u seuil_dtw=%.2f apprentissage=%s reseau=%d n=%u compris=%u dernier=%s dtw=%.2f/%.2f ms=%u son_ms=%u\n",
-               s_ng, s_pr.appris, s_pr.vus, s_seuil_dtw, s_app_c >= 0 ? ec_nom[s_app_c] : "non", (int)p, s_d.n, s_d.compris,
-               s_d.dernier >= 0 && s_d.dernier <= EC_N ? ec_nom[s_d.dernier] : "-", s_dd.d1, s_dd.d2, s_d.ms_car + s_d.ms_res, s_d.ech / 16);
+               s_ng, s_pr.appris, s_pr.vus, s_seuil_dtw, s_app_c >= 0 ? nom_c(s_app_c) : "non", (int)p, s_d.n, s_d.compris,
+               nom_c(s_d.dernier), s_dd.d1, s_dd.d2, s_d.ms_car + s_d.ms_res, s_d.ech / 16);
         return true;
     }
     if (!strcmp(line, "ecoute.apprends")) {
@@ -736,13 +782,36 @@ bool bleu_ecoute_console(const char *line)
         }
         printf("@ecoute.apprends demande inconnue\n"); return true;
     }
+    if (!strncmp(line, "ecoute.nouvelle=", 16)) {   /* « ce que je dis|ce que tu réponds » : puis deux appuis pour l'apprendre */
+        gab_charge(); const char *b = strchr(line + 16, '|'); int k = -1;
+        if (!b || b == line + 16 || !b[1]) { printf("@ecoute.nouvelle forme : ecoute.nouvelle=ce que je dis|ce que tu réponds\n"); return true; }
+        static char x[96]; char d[96]; size_t l = (size_t)(b - line - 16); if (l >= sizeof d) l = sizeof d - 1;
+        memcpy(d, line + 16, l); d[l] = 0; simple(d, x, sizeof x);
+        printf("@ecoute.nouvelle %s\n", bleu_demande_nouvelle(x, b + 1, &k) ? "prête : appuie et dis-la, deux fois" : k == -2 ? "pleine (32)" : "refus"); return true;
+    }
+    if (!strncmp(line, "ecoute.examen=", 14)) {
+        extern int bleu_exam_phrase(const char *t, char *o, size_t cap); static char o[300];
+        bleu_exam_phrase(line + 14, o, sizeof o); printf("@ecoute.examen %s\n", o); return true;
+    }
+    if (!strncmp(line, "ecoute.discute=", 15)) {
+        extern int bleu_agent_repond(const char *t, char *o, size_t cap, const char **nom); static char o[300]; const char *dn;
+        int c = bleu_agent_repond(line + 15, o, sizeof o, &dn); printf("@ecoute.discute %s -> %s\n", c >= 0 ? dn : "aucune", o); return true;
+    }
+    if (!strcmp(line, "ecoute.miennes")) {
+        x_charge(); int n = 0;
+        for (int k = 0; k < NX && s_x; k++) if (s_x[k].dit[0]) { printf("@ecoute.mienne %d « %s » -> « %s » (%u gabarits)\n", k, s_x[k].dit, s_x[k].rep, appris_de(EC_N + 1 + k)); n++; }
+        printf("@ecoute.miennes %d/%d\n", n, NX); return true;
+    }
+    if (!strncmp(line, "ecoute.oublie_mienne=", 21)) {
+        int k = atoi(line + 21); printf("@ecoute.oublie_mienne %s\n", bleu_demande_oublie(k) ? "faite" : "refus"); return true;
+    }
     if (!strcmp(line, "ecoute.oublie")) {
-        gab_charge(); s_ng = 0; if (s_g) memset(s_g, 0, GAB_N * sizeof(gab_t)); gab_seuil();
+        gab_charge(); s_ng = 0; if (s_g) memset(s_g, 0, s_cap * sizeof(gab_t)); gab_seuil();
         printf("@ecoute.oublie %s\n", gab_sauve() ? "gabarits effacés" : "flash refusée"); return true;
     }
     if (!strcmp(line, "ecoute.gabarits")) {
-        gab_charge(); char o[400]; int k = 0;
-        for (int c = 0; c < EC_N; c++) { int m = 0; for (unsigned i = 0; i < s_ng; i++) m += s_g[i].c == c; if (m) k += snprintf(o + k, sizeof o - k, "%s:%d ", ec_nom[c], m); }
+        gab_charge(); static char o[1400]; int k = 0;
+        for (int c = 0; c < CL && k < (int)sizeof o - 64; c++) { if (c >= EC_N && !est_x(c)) continue; int m = 0; for (unsigned i = 0; i < s_ng; i++) m += s_g[i].c == c; if (m) k += snprintf(o + k, sizeof o - k, "%s:%d ", nom_c(c), m); }
         printf("@ecoute.gabarits n=%u seuil=%.2f %s\n", s_ng, s_seuil_dtw, k ? o : "aucun"); return true;
     }
     if (!strncmp(line, "ecoute.injecte=", 15)) {   /* essai de bout en bout : l'appui, puis cette phrase au lieu du micro */
@@ -770,4 +839,189 @@ bool bleu_ecoute_console(const char *line)
         return true;
     }
     return false;
+}
+
+/* ---- Mode prof, 24/12 ----
+ * Muse entraîne la carte sans qu'on apprenne jamais de ses réponses (ses conditions interdisent de la distiller) : seule
+ * sa transcription de TA voix sert. 1) Une transcription qui est une demande connue donne un exemple d'écoute de plus
+ * (bleu_prof). 2) Tes phrases transcrites sont gardées (24 dernières, NVS bleu/phrases) : >prof.phrases les sort pour
+ * l'entraînement du modèle de langue sur le PC. 3) Muse peut lancer une leçon (outil bleu.lecon) : la carte guide
+ * l'enrôlement de la demande la moins apprise. Mode coupé : rien n'est appris ni gardé. */
+#include "nvs.h"
+#define PH_N 24
+#define PH_L 80
+static char (*s_ph)[PH_L];
+static uint32_t s_ph_tot;
+static volatile bool s_ph_ecrit;
+static void prof_ecrit(void *a)   /* pile interne : on écrit la flash */
+{
+    (void)a; nvs_handle_t h;
+    if (nvs_open("bleu", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "prof", s_prof_on);
+        if (s_ph) { nvs_set_blob(h, "phrases", s_ph, PH_N * PH_L); nvs_set_u32(h, "ph_tot", s_ph_tot); }
+        nvs_commit(h); nvs_close(h);
+    }
+    s_ph_ecrit = false; vTaskDelete(NULL);
+}
+static void prof_sauve(void)
+{
+    if (s_ph_ecrit) return;
+    s_ph_ecrit = true;
+    if (xTaskCreatePinnedToCore(prof_ecrit, "prof", 3072, NULL, 2, NULL, 0) != pdPASS) s_ph_ecrit = false;
+}
+void bleu_prof_charge(void)   /* bleu.c, au démarrage */
+{
+    if (!s_ph) s_ph = heap_caps_calloc(PH_N, PH_L, MALLOC_CAP_SPIRAM);
+    nvs_handle_t h; uint8_t v;
+    if (nvs_open("bleu", NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_u8(h, "prof", &v) == ESP_OK) s_prof_on = v;
+    size_t n = PH_N * PH_L; if (s_ph && nvs_get_blob(h, "phrases", s_ph, &n) != ESP_OK) memset(s_ph, 0, PH_N * PH_L);
+    if (nvs_get_u32(h, "ph_tot", &s_ph_tot) != ESP_OK) s_ph_tot = 0;
+    nvs_close(h);
+}
+bool bleu_prof_actif(void) { return s_prof_on; }
+void bleu_prof_change(bool on) { s_prof_on = on; ESP_LOGI(TAG, "mode prof %s", on ? "oui" : "non"); prof_sauve(); }
+static void ph_ajoute(const char *t)   /* tâche de la voix : copie en PSRAM, l'écriture part dans sa tâche */
+{
+    if (!s_prof_on || !s_ph || strlen(t) < 6) return;
+    strlcpy(s_ph[s_ph_tot % PH_N], t, PH_L); s_ph_tot++;
+    prof_sauve();
+}
+/* Page Mesures : demandes apprises (2 exemples ou plus), leçons de Muse, phrases gardées. */
+void bleu_ecoute_axes(unsigned *dem_ok, unsigned *dem_n, unsigned *prof_appris, unsigned *prof_vus, unsigned *phrases)
+{
+    unsigned k = 0; for (int c = 0; c < EC_N; c++) k += appris_de(c) >= 2;
+    *dem_ok = k; *dem_n = EC_N; *prof_appris = s_pr.appris; *prof_vus = s_pr.vus; *phrases = s_ph_tot;
+}
+/* Outil bleu.lecon : lance l'enrôlement guidé là où il en est ; rend la demande à dire et combien restent. */
+const char *bleu_prof_lecon(unsigned *reste)
+{
+    gab_charge();
+    unsigned k = 0; for (int c = 0; c < EC_N; c++) k += appris_de(c) < 2;
+    *reste = k;
+    if (!s_prof_on) return NULL;
+    (void)bleu_ecoute_console("ecoute.apprends");
+    if (s_app_c < 0 || s_app_c >= EC_N) return NULL;
+    int f = forme_de(s_app_c); return f >= 0 ? ec_formes[f].t : nom_c(s_app_c);
+}
+bool bleu_prof_console(const char *line)
+{
+    if (!strcmp(line, "prof")) { printf("@prof %s phrases=%u appris=%u vus=%u\n", s_prof_on ? "oui" : "non", (unsigned)s_ph_tot, s_pr.appris, s_pr.vus); return true; }
+    if (!strcmp(line, "prof=on") || !strcmp(line, "prof=off")) { bleu_prof_change(line[6] == 'n'); printf("@prof %s\n", s_prof_on ? "oui" : "non"); return true; }
+    if (!strcmp(line, "prof.phrases")) {
+        unsigned n = s_ph_tot < PH_N ? s_ph_tot : PH_N;
+        for (unsigned i = 0; s_ph && i < n; i++) printf("@prof.phrase %s\n", s_ph[(s_ph_tot - n + i) % PH_N]);
+        printf("@prof.phrases %u\n", n); return true;
+    }
+    return false;
+}
+unsigned bleu_paroles(void) { return s_d.n; }   /* avatar/liens.h : le signal « parole » */
+
+/* Tes demandes à toi (bleu_outils.c : bleu.nouvelle_demande ; console ecoute.nouvelle). dit : ce que tu dis, déjà simplifié
+ * ou non ; rep : ce que le Bleu répond (dit par la voix locale). Arme l'apprentissage : deux appuis. k = -2 : plein. */
+bool bleu_demande_nouvelle(const char *dit, const char *rep, int *ko)
+{
+    gab_charge(); x_charge(); *ko = -1;
+    if (!s_x || !dit || !rep || !*rep) return false;
+    char x[48]; simple(dit, x, sizeof x);
+    if (!x[0]) return false;
+    int k = -1;
+    for (int i = 0; i < NX; i++) if (!strcmp(s_x[i].dit, x)) { k = i; break; }   /* même phrase : nouvelle réponse */
+    for (int i = 0; i < NX && k < 0; i++) if (!s_x[i].dit[0]) k = i;
+    if (k < 0) { *ko = -2; return false; }
+    snprintf(s_x[k].dit, sizeof s_x[k].dit, "%s", x); snprintf(s_x[k].rep, sizeof s_x[k].rep, "%s", rep);
+    if (!x_sauve()) return false;
+    *ko = k;
+    s_app_vu = esp_timer_get_time(); s_app_guide = -1; s_app_rep = 0; s_app_c = EC_N + 1 + k;
+    ESP_LOGI(TAG, "demande à toi %d : « %s » -> « %s » ; à apprendre", k, x, rep);
+    bleu_taire(); guide_annonce();
+    return true;
+}
+bool bleu_demande_oublie(int k)
+{
+    gab_charge(); x_charge();
+    if (!s_x || k < 0 || k >= NX || !s_x[k].dit[0]) return false;
+    int c = EC_N + 1 + k; unsigned j = 0;
+    for (unsigned i = 0; i < s_ng; i++) if (s_g[i].c != c) { if (j != i) s_g[j] = s_g[i]; j++; }
+    s_ng = j; gab_seuil(); (void)gab_sauve();
+    memset(&s_x[k], 0, sizeof s_x[k]); return x_sauve();
+}
+unsigned bleu_demandes_miennes(unsigned *apprises)
+{
+    x_charge(); unsigned n = 0, a = 0;
+    for (int k = 0; k < NX && s_x; k++) if (s_x[k].dit[0]) { n++; a += appris_de(EC_N + 1 + k) >= 2; }
+    if (apprises) *apprises = a;
+    return n;
+}
+
+/* Muse discute avec l'agent : un texte -> la demande que la carte y reconnaît (formulations connues ou les tiennes,
+ * phrase entière ou contenue), et la réponse qu'elle donnerait. -1 : aucune. */
+static int texte_demande(const char *t)
+{
+    static char x[96], y[96]; simple(t, x, sizeof x); x_charge();
+    int c = -1; size_t best = 0;
+    for (int i = 0; i < EC_NF; i++) if (ec_formes[i].c < EC_N) {
+        simple(ec_formes[i].t, y, sizeof y); size_t l = strlen(y);
+        if (!strcmp(x, y)) return ec_formes[i].c;
+        if (l > best && l > 3 && strstr(x, y)) { best = l; c = ec_formes[i].c; }
+    }
+    for (int k = 0; k < NX && s_x; k++) if (s_x[k].dit[0]) {
+        size_t l = strlen(s_x[k].dit);
+        if (!strcmp(x, s_x[k].dit)) return EC_N + 1 + k;
+        if (l > best && strstr(x, s_x[k].dit)) { best = l; c = EC_N + 1 + k; }
+    }
+    return c;
+}
+int bleu_agent_repond(const char *t, char *o, size_t cap, const char **nom)
+{
+    int c = texte_demande(t), reg = bleu_registre(); if (reg != 2) reg = 1;
+    *nom = nom_c(c);
+    if (c < 0) { snprintf(o, cap, "%s", ec_pas_compris[reg - 1][0]); return -1; }
+    if (est_x(c)) { snprintf(o, cap, "%s", s_x[c - EC_N - 1].rep); return c; }
+    const char *d = ec_rep[c][reg - 1][0];
+    if (ec_mesure[c] && strstr(d, "%s")) { char m[120]; bleu_mesure_de(ec_mesure[c], m, sizeof m); snprintf(o, cap, d, m); }
+    else snprintf(o, cap, "%s", d);
+    return c;
+}
+/* Examen que Muse fait passer : Muse donne une phrase ; la carte la fait dire par sa voix de synthèse sans la jouer,
+ * l'écoute avec ses gabarits (la vraie chaîne : caractéristiques, DTW, seuil) et dit ce qu'elle a compris. Juste si
+ * c'est la demande que le texte désigne ; « refus » si elle n'est pas sûre. Le score est gardé (NVS bleu/exam).
+ * La voix de synthèse n'est pas la tienne : le score mesure la généralisation, il est plus bas qu'avec toi. */
+static struct { uint32_t n, juste, faux, refus; } s_ex;
+static bool s_ex_charge;
+static void ex_charge(void)
+{
+    if (s_ex_charge) return;
+    s_ex_charge = true; nvs_handle_t h; size_t n = sizeof s_ex;
+    if (nvs_open("bleu", NVS_READONLY, &h) == ESP_OK) { if (nvs_get_blob(h, "exam", &s_ex, &n) != ESP_OK) memset(&s_ex, 0, sizeof s_ex); nvs_close(h); }
+}
+void bleu_exam_score(unsigned *n, unsigned *juste, unsigned *faux, unsigned *refus)
+{
+    ex_charge(); *n = s_ex.n; *juste = s_ex.juste; *faux = s_ex.faux; *refus = s_ex.refus;
+}
+bool bleu_exam_raz(void)
+{
+    ex_charge(); memset(&s_ex, 0, sizeof s_ex); nvs_handle_t h; bool ok = false;
+    if (nvs_open("bleu", NVS_READWRITE, &h) == ESP_OK) { ok = nvs_set_blob(h, "exam", &s_ex, sizeof s_ex) == ESP_OK && nvs_commit(h) == ESP_OK; nvs_close(h); }
+    return ok;
+}
+static SemaphoreHandle_t s_ex_mx;
+int bleu_exam_phrase(const char *t, char *o, size_t cap)
+{
+    gab_charge(); ex_charge();
+    if (!s_ng) { snprintf(o, cap, "aucun gabarit : rien appris à écouter"); return -2; }
+    int attendu = texte_demande(t);
+    if (attendu < 0) { snprintf(o, cap, "la phrase ne désigne aucune demande connue : pas notée"); return -2; }
+    if (!s_ex_mx) s_ex_mx = xSemaphoreCreateMutex();
+    if (!s_ex_mx || xSemaphoreTake(s_ex_mx, pdMS_TO_TICKS(100)) != pdTRUE) { snprintf(o, cap, "occupé"); return -2; }
+    int16_t *pcm = NULL; unsigned n = 0; float d1 = 0; int r = -2;
+    if (bleu_synth_muet(t, &pcm, &n) && pcm) {
+        r = reconnait_dtw(pcm, n, &d1); heap_caps_free(pcm);
+        s_ex.n++; if (r < 0) s_ex.refus++; else if (r == attendu) s_ex.juste++; else s_ex.faux++;
+        nvs_handle_t h; if (nvs_open("bleu", NVS_READWRITE, &h) == ESP_OK) { nvs_set_blob(h, "exam", &s_ex, sizeof s_ex); nvs_commit(h); nvs_close(h); }
+        snprintf(o, cap, "attendu=%s compris=%s %s plus_proche=%s%s dtw=%.2f/2e %.2f seuil=%.2f score=%u/%u (faux %u, refus %u)", nom_c(attendu), r >= 0 ? nom_c(r) : "refus",
+                 r == attendu ? "JUSTE" : r < 0 ? "REFUS" : "FAUX", nom_c(s_dd.c), s_dd.c == attendu ? " (le bon)" : "", s_dd.d1, s_dd.d2, s_seuil_dtw, (unsigned)s_ex.juste, (unsigned)s_ex.n, (unsigned)s_ex.faux, (unsigned)s_ex.refus);
+    } else snprintf(o, cap, "synthèse refusée (la voix parle ?)");
+    xSemaphoreGive(s_ex_mx);
+    return r;
 }

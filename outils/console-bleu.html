@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>SpykOrbe · console USB</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#2a313c; --txt:#d7dde5; --dim:#8b96a5; --acc:#4ea1ff; --ok:#3fb950; --warn:#d29922; --bad:#f85149; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--txt); }
+  header { display:flex; gap:12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  h1 { font-size:16px; margin:0 12px 0 0; }
+  button { background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  #etat { font-weight:600; }
+  main { display:grid; grid-template-columns: 1fr 1fr; gap:12px; padding:12px 16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .card h2 { font-size:13px; color:var(--dim); margin:0 0 8px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-variant-numeric:tabular-nums; }
+  .kv span:nth-child(odd) { color:var(--dim); }
+  canvas { width:100%; height:140px; display:block; }
+  #journal { grid-column:1 / -1; }
+  #log { height:320px; overflow:auto; font:12px/1.35 ui-monospace, Consolas, monospace; white-space:pre-wrap; background:#0a0d12; padding:8px; border-radius:6px; }
+  .E { color:var(--bad); } .W { color:var(--warn); } .at { color:var(--acc); }
+  #cmd { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  #cmd input { flex:1; min-width:180px; background:#0a0d12; color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:6px; }
+  .leg { font-size:12px; color:var(--dim); } .leg b { font-weight:600; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>SpykOrbe · console USB</h1>
+  <button id="connecter">Connecter la carte</button>
+  <span id="etat">déconnectée</span>
+  <span class="leg">Chrome ou Edge · se reconnecte seule quand la carte est rebranchée</span>
+</header>
+<main>
+  <section class="card"><h2>Carte</h2><div class="kv" id="carte"></div></section>
+  <section class="card"><h2>Le Bleu et modèles du monde</h2><div class="kv" id="bleu"></div></section>
+  <section class="card"><h2>Processeur libre (%)</h2><canvas id="g_cpu"></canvas>
+    <div class="leg"><b style="color:#3fb950">cœur 0</b> · <b style="color:#4ea1ff">cœur 1</b></div></section>
+  <section class="card"><h2>Images de l'Orbe / 10 s</h2><canvas id="g_img"></canvas></section>
+  <section class="card"><h2>Surprise (apprentissage)</h2><canvas id="g_surp"></canvas>
+    <div class="leg"><b style="color:#d29922">monde (carte)</b> · <b style="color:#4ea1ff">faces</b></div></section>
+  <section class="card"><h2>Mémoire interne libre (Kio) · Wi-Fi (dBm)</h2><canvas id="g_mem"></canvas>
+    <div class="leg"><b style="color:#3fb950">mémoire</b> · <b style="color:#f85149">signal Wi-Fi</b></div></section>
+  <section class="card"><h2>Réglages en direct (gardés sur la carte)</h2>
+    <div id="tune"></div>
+    <div class="leg">Chaque curseur envoie <b>tune.&lt;nom&gt;=valeur</b> au relâchement. <button data-c="tune.list">relire</button></div>
+    <div style="margin-top:8px">API locale (LLM du PC) : <button data-c="api.on">activer</button> <button data-c="api.off">couper</button> <span id="api"></span></div>
+  </section>
+  <section class="card"><h2>Notes .md pour Muse</h2>
+    <input type="file" id="mdfile" accept=".md,.txt" multiple>
+    <div class="leg">Envoyées dans la carte (3 Mo). Muse les lit avec l'outil <b>bleu.notes</b>.</div>
+    <div id="mdetat" class="leg"></div>
+    <button data-c="md.list">liste</button> <button id="mdclear">tout effacer</button>
+  </section>
+  <section class="card"><h2>Savoir, apprentissage, poids (24/12)</h2>
+    <div>
+      <button data-c="flash">flash 32 Mo</button> <button data-c="ecoute.gabarits">demandes apprises</button> <button data-c="ecoute.miennes">tes demandes</button>
+      <button data-c="prof">mode prof</button> <button data-c="prof=on">prof oui</button> <button data-c="prof=off">prof non</button>
+      <button data-c="orb.paliers">neurones et précision</button> <button data-c="orb.poids">poids</button> <button data-c="orb.liens">liens</button>
+      <button data-c="orb.vivant">sauver l'état vivant</button> <button data-c="orb.jepa">JEPA</button> <button data-c="llm">LLM</button> <button data-c="voix">voix</button>
+    </div>
+    <div style="display:grid;grid-template-columns:160px 1fr 110px;gap:6px;margin-top:8px;align-items:center">
+      <span>Nouvelle demande</span><input id="n_dit" placeholder="ce que tu dis | ce que le Bleu répond"><button id="b_dit">apprendre</button>
+      <span>Examen</span><input id="n_exam" placeholder="une demande, ex. quelle est ta batterie"><button id="b_exam">examiner</button>
+      <span>Discuter avec l'agent</span><input id="n_disc" placeholder="une phrase pour le Bleu"><button id="b_disc">envoyer</button>
+      <span>Savoir</span><input id="n_sav" placeholder="ex. biais de confirmation, paradoxe du menteur"><button id="b_sav">chercher</button>
+      <span>Voir un bloc de poids</span><select id="n_bloc"><option>jepa.E</option><option>jepa.Et</option><option>jepa.P</option><option>jepa.H</option><option>orbe.w</option></select><button id="b_bloc">voir</button>
+      <span>Écrire un poids</span><input id="n_poids" placeholder="ligne,colonne,valeur (ex. 0,0,0.5) ou raz"><button id="b_poids">écrire</button>
+      <span>Neurones x précision</span><input id="n_pal" placeholder="ex. 400,4 (INT4) — essai forcé 32 s"><button id="b_pal">essayer</button>
+    </div>
+    <div id="savoir_out" class="leg" style="white-space:pre-wrap;max-height:260px;overflow:auto;margin-top:8px"></div>
+  </section>
+  <section class="card" id="journal"><h2>Journal en direct</h2>
+    <div id="log"></div>
+    <div id="cmd">
+      <input id="ligne" placeholder="commande, ex. bleu.status (le « > » est ajouté)">
+      <button data-c="bleu.status">bleu.status</button>
+      <button data-c="spk.status">spk.status</button>
+      <button data-c="log.status">log.status</button>
+      <button data-c="bleu.now">bleu.now</button>
+      <button data-c="orb.wm=off">modèle du monde off</button>
+      <button data-c="orb.wm=on">on</button>
+      <button id="dump">Télécharger le journal de la carte</button>
+      <button id="garder">Enregistrer cette session</button>
+      <button id="pause">Pause défilement</button>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const N = 120;                         // points gardés par courbe
+const series = { cpu0:[], cpu1:[], img:[], wm:[], fa:[], mem:[], rssi:[] };
+let port = null, writer = null, paused = false, session = [], dumping = null;
+
+function push(k, v) { const a = series[k]; a.push(v); if (a.length > N) a.shift(); }
+function kv(el, obj) { el.innerHTML = Object.entries(obj).map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join(""); }
+
+function draw(id, lines, lo, hi) {
+  const c = $(id), r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+  c.width = r.width * d; c.height = r.height * d;
+  const g = c.getContext("2d"); g.scale(d, d);
+  g.strokeStyle = "#2a313c"; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const y = r.height * i / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(r.width, y); g.stroke(); }
+  g.fillStyle = "#8b96a5"; g.font = "11px system-ui"; g.fillText(hi, 2, 11); g.fillText(lo, 2, r.height - 2);
+  for (const [k, col, l2, h2] of lines) {
+    const a = series[k]; if (a.length < 2) continue;
+    const L = l2 ?? lo, H = h2 ?? hi;
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath();
+    a.forEach((v, i) => { const x = r.width * i / (N - 1), y = r.height * (1 - (v - L) / (H - L)); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+  }
+}
+function redraw() {
+  draw("g_cpu", [["cpu0", "#3fb950"], ["cpu1", "#4ea1ff"]], 0, 100);
+  draw("g_img", [["img", "#4ea1ff"]], 0, 130);
+  draw("g_surp", [["wm", "#d29922"], ["fa", "#4ea1ff"]], 0, 2);
+  draw("g_mem", [["mem", "#3fb950", 0, 200], ["rssi", "#f85149", -100, -30]], 0, 200);
+}
+
+const carte = {}, bleu = {};
+function parse(line) {
+  let m;
+  if ((m = line.match(/hb t=(\d+)s.*wifi=(\w+) ws=(\w+).*int=(\d+)K.*min=(\d+)K.*psram=(\d+)K/))) {
+    Object.assign(carte, { "en marche": m[1] + " s", "Wi-Fi": m[2], "Muse": m[3] === "up" ? "connecté" : "déconnecté",
+      "mémoire interne": m[4] + " Kio (min " + m[5] + ")", "PSRAM libre": m[6] + " Kio" });
+    push("mem", +m[4]);
+  }
+  if ((m = line.match(/rssi[=:]\s*(-\d+)/))) { push("rssi", +m[1]); carte["signal Wi-Fi"] = m[1] + " dBm"; }
+  if ((m = line.match(/tasks 1s:(.*)/))) {
+    const t = {}; m[1].trim().split(/\s+/).forEach(p => { const q = p.match(/^(\w+)\/p\d+=([\d.]+)%/); if (q) t[q[1]] = (t[q[1]] || 0) + +q[2]; });
+    if ("IDLE0" in t) push("cpu0", t.IDLE0); if ("IDLE1" in t) push("cpu1", t.IDLE1);
+    carte["tâches lourdes"] = Object.entries(t).filter(([k]) => !k.startsWith("IDLE")).sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([k, v]) => k + " " + v.toFixed(0) + " %").join(", ");
+  }
+  if ((m = line.match(/draw: (\d+) frames\/10s.*render avg=(\d+)us/))) { push("img", +m[1]); carte["rendu moyen"] = (m[2] / 1000).toFixed(0) + " ms"; }
+  if ((m = line.match(/^@bleu (.*)/))) {
+    const f = Object.fromEntries(m[1].split(" ").map(p => p.split("=")));
+    Object.assign(bleu, { "le Bleu": f.on === "1" ? "actif" : "coupé", "Orbe": f.orb === "1" ? "on" : "off", "modèle du monde": f.wm === "1" ? "on" : "off",
+      "répliques dites": f.said, "dernière": f.last, "prochaine dans": f.next_in_s + " s", "surprise monde": f.world, "surprise faces": f.faces });
+    push("wm", +f.world); push("fa", +f.faces);
+  }
+  if ((m = line.match(/consult kind=(\w+) ok=(\d)/))) { bleu["dernier appel Ever-Gost"] = m[1] + (m[2] === "1" ? " · trouvé" : " · rien"); }
+  if (/call_register: link.register sur l'appel/.test(line)) bleu["appel vocal"] = "Ever-Gost disponible";
+  if (/call_register: Link reprend/.test(line)) bleu["appel vocal"] = "terminé";
+  if ((m = line.match(/^@spk volume=(\d+)/))) carte["volume"] = m[1];
+  if ((m = line.match(/^@log (.*)/)) && !/dump/.test(line)) carte["journal sur la carte"] = m[1];
+  kv($("carte"), carte); kv($("bleu"), bleu);
+}
+
+function show(line) {
+  session.push(line);
+  if (dumping) { if (/^@log dump end/.test(line)) { save(dumping.join("\n"), "journal-carte"); dumping = null; } else dumping.push(line); return; }
+  if (/^@log dump begin/.test(line)) { dumping = []; return; }
+  parse(line); parseTune(line);
+  if (/^@md /.test(line)) $("mdetat").textContent = line.slice(4);
+  if (/^@(flash|savoir|ecoute|paliers|poids|liens|vivant|prof|llm|jepa|voix)\b/.test(line)) {
+    const o = $("savoir_out"); o.textContent = (line + "\n" + o.textContent).slice(0, 12000);
+  }
+  const log = $("log"), div = document.createElement("div");
+  div.textContent = line.replace(/vm_id[=:]\S+/g, "vm_id=…");   // jamais l'identifiant de VM à l'écran
+  if (/^E \(/.test(line)) div.className = "E"; else if (/^W \(/.test(line)) div.className = "W"; else if (/^@/.test(line)) div.className = "at";
+  log.appendChild(div);
+  while (log.childNodes.length > 2000) log.removeChild(log.firstChild);
+  if (!paused) log.scrollTop = log.scrollHeight;
+}
+
+function save(text, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text.replace(/vm_id[=:]\S+/g, "vm_id=…")], { type: "text/plain" }));
+  a.download = name + "-" + new Date().toISOString().replace(/[:.]/g, "-") + ".txt"; a.click();
+}
+
+async function send(c) { if (writer) await writer.write(new TextEncoder().encode(">" + c + "\n")); }
+
+async function open(p) {
+  port = p;
+  try { await port.open({ baudRate: 115200 }); } catch (e) { $("etat").textContent = "port occupé (fermer les autres outils)"; return; }
+  $("etat").textContent = "connectée"; $("etat").style.color = "var(--ok)";
+  writer = port.writable.getWriter();
+  setTimeout(() => { send("bleu.status"); send("log.status"); send("tune.list"); send("md.list"); }, 1500);
+  const status = setInterval(() => send("bleu.status"), 10000);
+  const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += value; const parts = buf.split(/\r?\n/); buf = parts.pop();
+      parts.forEach(show); redraw();
+    }
+  } catch (e) { /* carte débranchée */ }
+  clearInterval(status);
+  try { writer.releaseLock(); await port.close(); } catch (e) {}
+  writer = null; port = null;
+  $("etat").textContent = "déconnectée"; $("etat").style.color = "";
+}
+
+$("connecter").onclick = async () => {
+  if (!("serial" in navigator)) { alert("Ce navigateur n'a pas Web Serial : utiliser Chrome ou Edge."); return; }
+  const p = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303A }] }); open(p);
+};
+if ("serial" in navigator) {
+  navigator.serial.getPorts().then(ps => { if (ps[0]) open(ps[0]); });                // déjà autorisée : connexion directe
+  navigator.serial.addEventListener("connect", e => { if (!port) open(e.target); });  // rebranchée : reconnexion seule
+}
+document.querySelectorAll("[data-c]").forEach(b => b.onclick = () => send(b.dataset.c));
+$("ligne").onkeydown = e => { if (e.key === "Enter" && e.target.value.trim()) { send(e.target.value.trim().replace(/^>/, "")); e.target.value = ""; } };
+$("dump").onclick = () => send("log.dump");
+$("garder").onclick = () => save(session.join("\n"), "session-usb");
+$("pause").onclick = e => { paused = !paused; e.target.textContent = paused ? "Reprendre défilement" : "Pause défilement"; };
+
+const TUNE = [["world","surprise monde → clin d'œil",0.1,10,0.05],["faces","surprise faces → réplique",0.01,2,0.01],
+  ["first","1re initiative après (s)",10,600,5],["idle","repos avant initiative (s)",5,600,5],["bored","calme avant proposition (s)",20,1800,5]];
+$("tune").innerHTML = TUNE.map(([k,l,lo,hi,st]) => `<label style="display:grid;grid-template-columns:200px 1fr 60px;gap:8px;align-items:center">${l}
+  <input type="range" id="t_${k}" min="${lo}" max="${hi}" step="${st}"><span id="v_${k}"></span></label>`).join("");
+TUNE.forEach(([k]) => { const r = $("t_"+k); r.oninput = () => $("v_"+k).textContent = r.value; r.onchange = () => send("tune."+k+"="+r.value); });
+function parseTune(line) {
+  const m = line.match(/^@tune (world=.*)/); if (!m) return;
+  m[1].split(" ").forEach(p => { const [k,v] = p.split("="); if ($("t_"+k)) { $("t_"+k).value = v; $("v_"+k).textContent = v; } if (k==="api") $("api").textContent = v==="1"?"active":"coupée"; });
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+$("mdfile").onchange = async e => {
+  for (const f of e.target.files) {
+    const bytes = new Uint8Array(await f.arrayBuffer()), name = f.name.replace(/[^\w.\-]/g,"_").slice(0,23);
+    $("mdetat").textContent = "envoi " + name + "…";
+    await send("md.begin=" + name); await sleep(150);
+    for (let i = 0; i < bytes.length; i += 144) {
+      await send("md.data=" + btoa(String.fromCharCode(...bytes.subarray(i, i + 144)))); await sleep(60);
+    }
+    await send("md.end"); await sleep(200);
+    $("mdetat").textContent = name + " envoyé (" + bytes.length + " octets)";
+  }
+  send("md.list");
+};
+$("mdclear").onclick = () => { if (confirm("Effacer toutes les notes de la carte ?")) send("md.clear"); };
+const val = id => $(id).value.trim();
+$("b_dit").onclick = () => { const v = val("n_dit"); if (v.includes("|")) send("ecoute.nouvelle=" + v); else alert("forme : ce que tu dis | ce que le Bleu répond"); };
+$("b_exam").onclick = () => { if (val("n_exam")) send("ecoute.examen=" + val("n_exam")); };
+$("b_disc").onclick = () => { if (val("n_disc")) send("ecoute.discute=" + val("n_disc")); };
+$("b_sav").onclick = () => send(val("n_sav") ? "savoir=" + val("n_sav") : "savoir");
+$("b_bloc").onclick = () => send("orb.poids=" + $("n_bloc").value);
+$("b_poids").onclick = () => { const v = val("n_poids"); if (!v) return;
+  if (confirm("Écrire " + $("n_bloc").value + " " + v + " ? La carte prévoit autrement dès le pas suivant.")) send("orb.poids=" + $("n_bloc").value + "," + v); };
+$("b_pal").onclick = () => { if (val("n_pal")) send("orb.paliers=" + val("n_pal")); };
+addEventListener("resize", redraw);
+</script>
+</body>
+</html>

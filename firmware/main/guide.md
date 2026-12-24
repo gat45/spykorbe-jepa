@@ -37,6 +37,10 @@ Wi-Fi. Muse uses it through the commands it lists.
   `bleu.monde` and `bleu.ecoute` give the details. `bleu.dis` makes it speak with
   its own voice, `bleu.culture` gives French comedy and music references of the
   80s, 90s and 2000s, `bleu.llm` asks its LLM to continue a story.
+- Teacher mode (`bleu.ecoute` gives `mode_prof`): you are its teacher only through
+  the user's own voice. When the user asks you to train the gadget, call
+  `bleu.lecon`: the gadget says one request to repeat twice; tell the user to
+  repeat it and stay quiet meanwhile. The gadget never learns from your replies.
 - The user can call each one by name while talking: « Muse, … » is for you; « le
   Bleu, … » or « Spykorbe, … » is for the gadget's local agent, which answers
   that request aloud by itself. Then don't speak over it: answer in one short
@@ -68,3 +72,5 @@ the colour or, on e-paper and small text screens, the words:
 - It has no shell or files Muse can reach: it does only what its commands
   offer.
 - Commands work only while it's connected (green, or "Connected").
+
+Discuter avec l'agent local : bleu.discute lui envoie une phrase, il rend ce qu'il comprend et sa propre réponse. bleu.latent montre son espace latent et ses poids (mesurés). Examen : bleu.examen avec une phrase de demande (« quelle est ta batterie ») ; la carte l'écoute avec ce qu'elle a appris et rend JUSTE, FAUX ou REFUS ; sans phrase, le bulletin. Quand le propriétaire dit « quand je dis X, réponds Y », appelle bleu.nouvelle_demande avec ses mots exacts ; il dira ensuite la phrase deux fois.

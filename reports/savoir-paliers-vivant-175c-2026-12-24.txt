@@ -1,0 +1,43 @@
+1.75C (COM7), 24/12/2026 — page SAVOIR, mode prof, paliers taille x précision, état vivant. Mesures carte seulement.
+
+PAGE MESURES, 2e VUE « SAVOIR » (toucher le titre ou le texte du bas)
+  >flash (mêmes chiffres que la page) :
+    puce=33554432 occupe=20021586 libre=13532846 (dont 4 Mo de la 2e place d'application, pour les mises à jour)
+    app=2949120/4194304 nvs=8608/48384 fichiers=4194304 (apps + files non montés : comptés pleins, prudence)
+    packs=10837938/18874368 llm=752096 (transformer 340336 + engram 411760) voix=10065186
+    file hors ligne (mg_queue) 1900544 ; état vivant 524288 (ajouté après cette mesure)
+  Place pour de nouveaux poids : partition « modeles » 16 Mo, pack 8,85 Mo -> ~6,1 Mo libres avant la limite de
+  15 Mo du script, plus le Mo du haut (état vivant 512 Kio). Pack de « files » : plein (~30 Ko libres).
+  >savoir : ecoute=22/22 (2 exemples ou plus par demande) prof=oui 0/0 phrases=0 gouts=0/10
+  bleu.etat expose maintenant flash_ko (issue 14).
+
+MODE PROF (Muse enseigne par TA voix seulement, jamais par ses réponses : ses conditions interdisent la distillation)
+  >prof -> « @prof oui phrases=0 appris=0 vus=0 » ; bouton « Prof Muse » sur la vue SAVOIR ; NVS bleu/prof.
+  Phrases transcrites de l'utilisateur gardées (24, NVS bleu/phrases) pour l'entraînement du LLM : >prof.phrases.
+  Outil bleu.lecon : lance l'enrôlement guidé de la demande la moins apprise. NON testé avec Muse (pas de Wi-Fi).
+  Bug trouvé et corrigé : bleu.ecoute avait deux clés « demandes » (nombre et texte) -> « nb_demandes ».
+
+NEURONES : PALIERS TAILLE x PRÉCISION (gov.h, pop.h)
+  Avant : bloqué vers 100-125. Cause mesurée : la croissance exigeait 40 % de CPU libre (mesuré 23 %), et tout passage
+  en mode léger (pics de retard ~150 ms, mesurés même à 100 neurones) ramenait au plancher.
+  Maintenant : paliers de 25 %, précision INT16/INT8/INT4/INT2 des poids de la population (empaquetés, une échelle),
+  INT16 seulement si INT4 s'est montré moins bon qu'INT8. Plafond = matériel mesuré (ORB_POP_MAX 8000 ; PSRAM :
+  plus grand bloc - 256 Kio et 600 Kio libres en tout). Tests gardés à vie en NVS (bleu/paliers2, orb_cfg).
+  Coûts mesurés (us par pas, worker) : cortex 100 INT16 1522 ; pop 100 INT8 1075 ; 122 INT8 2647 ; 400 INT8 4731 ;
+  100 INT4 1662 ; 100 INT2 1070. Construction : 400 en 8 ms, 1600 en 43 ms.
+  Qualité q = erreur de la lecture / erreur de « rien ne change », même fenêtre (< 1 = utile) :
+    cortex 100 INT16 q=0.891 ; pop 100 INT8 q=1.131 ; pop 122 INT8 q=0.979 (x20 fenêtres).
+  -> RÉSULTAT NÉGATIF à garder : à ce jour plus de neurones ne prédit pas mieux que le cortex de 100 ; la lecture
+     bat à peine la persistance. La première mesure de q (erreurs EMA de la lecture) donnait 1082 ou 0 : fausse,
+     remplacée ; les points de cette mesure sont dans l'ancienne clé NVS « paliers », non relue.
+  Plafond matériel mesuré : 50 à 4617 neurones selon la PSRAM libre du moment (751 Ko -> ~1000 ; 834 Ko et bloc de
+  784 Ko -> 4617 en INT2, 4361 en INT8, 3995 en INT16). Ce qui coupe la croissance en vrai : le retard (tight),
+  pas la mémoire.
+
+ÉTAT VIVANT (vivant.h) — avant : seuls les 64 poids de la lecture survivaient (NVS, toutes les 15 min)
+  Maintenant toutes les 5 min (et >orb.vivant) : cortex entier, modèle du matériel, faces lentes, population
+  (taille, précision, cellules, lecture), temps vécu ; 2 emplacements alternés en queue de « modeles ».
+  Banc : garde 18812 octets (emplacement 0, vie 64 s) -> >restart -> « repris : vie 64 s, sauvegarde 1, 400 neurones
+  INT4, population et sa lecture » -> « 400 cellules de la population reprises » -> garde suivante vie 111 s.
+  Bug trouvé et corrigé avant publication : bleu_flash_lock autour d'esp_partition_erase -> la tâche se bloquait
+  pour toujours (le verrou n'est pas réentrant) ; et le tampon de 256 Kio restait pris en PSRAM.

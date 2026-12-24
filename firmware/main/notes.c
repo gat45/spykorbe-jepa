@@ -320,10 +320,11 @@ bool bleu_llm_console(const char *line);
 bool bleu_pack_console(const char *line);
 bool bleu_voix_console(const char *line);
 bool bleu_ecoute_console(const char *line);
+bool bleu_prof_console(const char *line);
 bool notes_console(const char *line)
 {
     if (!strncmp(line, "w.", 2)) return orb_weights_console(line);
-    if (bleu_pack_console(line) || bleu_voix_console(line) || bleu_ecoute_console(line)) return true;
+    if (bleu_pack_console(line) || bleu_voix_console(line) || bleu_ecoute_console(line) || bleu_prof_console(line)) return true;
     if (!strncmp(line, "llm.", 4)) return bleu_llm_console(line);   /* llm/bleu_llm.c */   /* weights.py (manquait : w.* inconnu) */
     if (!strncmp(line, "md.find=", 8)) {
         char *t = heap_caps_malloc(N_READ, MALLOC_CAP_SPIRAM);
