@@ -12,6 +12,7 @@
 #include <math.h>
 #include "esp_partition.h"
 #include "esp_heap_caps.h"
+#include "esp_attr.h"
 #include "esp_timer.h"
 #include "esp_random.h"
 #include "esp_log.h"
@@ -73,7 +74,7 @@ static bool charge_ten(ten_t *t, void *dst)
 static void decharge_ten(ten_t *t, bool possede) { if (possede && t->d) rend((void *)(t->s ? (const void *)t->s : t->d)); t->s = NULL; t->d = NULL; }
 static int ouvre(void)
 {
-    if (M.ok) return M.ok;
+    if (M.ok > 0) return M.ok;   /* un échec (SD pas encore montée) n'est plus mis en cache : on réessaie */
     M.ok = -1;
     const esp_partition_t *pt = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, 0x50, "modeles");
     unsigned h[16];
@@ -191,7 +192,7 @@ static bool pas(int lettre, float reg, float *lo)
 {
     int D = M.D, H = M.H, hd = D / H, t = M.n;
     if (t >= M.ctx) return false;
-    static float h[256], z[256], qkv[768], at[256], y[256], u[1024], pr[MAXE], sc[CTX_MAX];
+    static EXT_RAM_BSS_ATTR float h[256], z[256], qkv[768], at[256], y[256], u[1024], pr[MAXE], sc[CTX_MAX];   /* PSRAM : 12 Ko hors RAM interne (DMA i2s) */
     const signed char *e8 = (const signed char *)M.emb.d + lettre * D, *p8 = (const signed char *)M.pos.d + t * D;
     float porte = *(const float *)M.porte.d, *et = (float *)M.etat.d;   /* etat (22 x D) : seul le registre (19) est connu */
     for (int i = 0; i < D; i++) h[i] = e8[i] * M.emb.s[lettre] + p8[i] * M.pos.s[t] + porte * reg * et[19 * D + i];

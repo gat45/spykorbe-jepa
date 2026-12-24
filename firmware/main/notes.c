@@ -193,6 +193,37 @@ static bool notes_console_u(const char *line)
         return true;
     }
     if (!strcmp(line, "api.on") || !strcmp(line, "api.off")) { bleu_api_set(line[5] == 'n'); printf("@api %s\n", s_api ? "on" : "off"); return true; }
+    if (!strncmp(line, "sd.", 3)) {   /* 25/12 : écrire un fichier sur la SD depuis la console (orbe/lettres.lmo...) */
+        static FILE *sdf; static char spath[96]; static uint32_t sdn;
+        if (!strncmp(line, "sd.begin=", 9)) {
+            const char *q = line + 9;
+            if (!q[0] || q[0] == '/' || strstr(q, "..")) { printf("@sd nom relatif sans .. attendu (ex. orbe/lettres.lmo)\n"); return true; }
+            if (sdf) { fclose(sdf); sdf = NULL; }
+            snprintf(spath, sizeof spath, "/sdcard/%s", q);
+            sdf = fopen(spath, "wb"); sdn = 0;
+            printf(sdf ? "@sd begin %s\n" : "@sd open refuse %s\n", spath);
+            return true;
+        }
+        if (!strncmp(line, "sd.data=", 8)) {
+            if (!sdf) { printf("@sd pas de sd.begin\n"); return true; }
+            uint8_t buf[180]; size_t n = 0; int acc = 0, bits = 0;
+            for (const char *c = line + 8; *c; c++) {
+                int v = b64v(*c); if (v < 0) continue;
+                acc = (acc << 6) | v; bits += 6;
+                if (bits >= 8) { bits -= 8; if (n < sizeof buf) buf[n++] = (uint8_t)((acc >> bits) & 0xFF); }
+            }
+            if (fwrite(buf, 1, n, sdf) != n) { printf("@sd erreur ecriture\n"); return true; }
+            sdn += (uint32_t)n; printf("@sd ok %u\n", (unsigned)sdn);
+            return true;
+        }
+        if (!strcmp(line, "sd.end")) {
+            if (!sdf) { printf("@sd pas de sd.begin\n"); return true; }
+            bool ok = fflush(sdf) == 0; fclose(sdf); sdf = NULL;
+            printf("@sd saved %s %u octets%s\n", spath, (unsigned)sdn, ok ? "" : " (flush erreur)");
+            return true;
+        }
+        return false;
+    }
     if (strncmp(line, "md.", 3)) return false;
     if (!s_p) { printf("@md pas de partition\n"); return true; }
     if (!strncmp(line, "md.begin=", 9)) {
