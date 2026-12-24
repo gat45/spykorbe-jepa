@@ -14,6 +14,7 @@
 #include "freertos/task.h"
 #include "bleu_culture.h"
 #include "bleu_stats.h"
+#include "savoir.h"
 #include "muse_motion.h"
 #include "muse_settings.h"
 #include "muse_state.h"
@@ -45,6 +46,8 @@ const bleu_outil_t bleu_outils[] = {
     {"bleu.monde", "Modèle du matériel : ce que la carte prévoit d elle-même, canal par canal.", {0}, {0}},
     {"bleu.ecoute", "Demandes que la carte comprend sans Muse, avec le nombre d exemples appris de la voix du propriétaire.", {0}, {0}},
     {"bleu.registre", "Lit ou choisit la personnalité de la carte.", {"mode"}, {"auto, bleu ou spykorbe ; vide = lire."}},
+    {"bleu.savoir", "Base de connaissances de la carte : philosophie, eloquence, biais cognitifs, paradoxes, raisonnement. Donne definition, exemple et usage.",
+     {"sujet", "dire"}, {"Terme ou question (ex. biais de confirmation, paradoxe du menteur, anaphore).", "on : la carte le dit aussi."}},
 };
 const int bleu_outils_n = sizeof bleu_outils / sizeof *bleu_outils;
 bool bleu_outil_connu(const char *nom)
@@ -258,6 +261,18 @@ static cJSON *o_culture(const cJSON *params)
     heap_caps_free(t);
     return res;
 }
+static cJSON *o_savoir(const cJSON *params)
+{
+    const char *q = texte(params, "sujet"); if (!*q) q = texte(params, "terme");
+    char *t = heap_caps_malloc(1400, MALLOC_CAP_SPIRAM);
+    if (!t) return erreur("out_of_memory", "Pas de place.");
+    if (!savoir_texte(q, t, 1400)) { heap_caps_free(t); return erreur("not_found", "Rien la-dessus dans la base de la carte."); }
+    cJSON *p, *res = reussite(&p); if (!res) { heap_caps_free(t); return NULL; }
+    cJSON_AddStringToObject(p, "texte", t);
+    if (!strcmp(texte(params, "dire"), "on")) { const char *m = muet(); cJSON_AddStringToObject(p, "voix", m ? m : prevoit((unsigned)bleu_registre(), t) ? "prevu" : "occupe"); }
+    heap_caps_free(t);
+    return res;
+}
 cJSON *bleu_outil(const char *nom, const cJSON *params)
 {
     ESP_LOGI(TAG, "%s", nom);
@@ -265,6 +280,7 @@ cJSON *bleu_outil(const char *nom, const cJSON *params)
     if (!strcmp(nom, "bleu.dis")) return o_dis(params);
     if (!strcmp(nom, "bleu.monde")) return o_monde();
     if (!strcmp(nom, "bleu.culture")) return o_culture(params);
+    if (!strcmp(nom, "bleu.savoir")) return o_savoir(params);
     if (!strcmp(nom, "bleu.registre")) return o_registre(params);
     void (*f)(cJSON *, bool) = !strcmp(nom, "bleu.snn") ? snn : !strcmp(nom, "bleu.jepa") ? jepa : !strcmp(nom, "bleu.ecoute") ? ecoute : NULL;
     if (!f) return erreur("unsupported", "Outil inconnu.");
@@ -282,6 +298,7 @@ bool bleu_outils_console(const char *line)
 {
     extern bool sound_play_banc(const char *);   /* sound_play.c */
     if (sound_play_banc(line)) return true;
+    if (savoir_console(line)) return true;
     if (!strcmp(line, "outils")) {
         unsigned n = 0, k = bleu_outils_octets(&n);
         printf("@outils annonces=%u octets=%u :", n, k);

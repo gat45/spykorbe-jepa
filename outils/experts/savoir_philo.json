@@ -1,0 +1,499 @@
+[
+ {
+  "categorie": "philosophie",
+  "terme": "Maïeutique (Socrate)",
+  "definition": "L'art d'accoucher les esprits par le questionnement : on ne donne pas la réponse, on fait découvrir à l'autre ce qu'il sait déjà ou ce qu'il croit savoir.",
+  "exemple": "Socrate demande « qu'est-ce que le courage ? », puis amène son interlocuteur à corriger sa propre définition.",
+  "usage": "Poser une question qui fait apparaître la contradiction interne de l'autre plutôt que d'asséner une leçon."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Allégorie de la caverne (Platon)",
+  "definition": "Des prisonniers prennent des ombres projetées sur un mur pour la réalité ; sortir de la caverne, c'est découvrir les causes et le monde intelligible.",
+  "exemple": "Les chaînes symbolisent les préjugés et les évidences non interrogées.",
+  "usage": "Rappeler que ce que nous percevons est une représentation ; vérifier les causes avant de conclure."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Logos, ethos, pathos (Aristote)",
+  "definition": "Les trois leviers du discours persuasif : logos (raisonnement), ethos (crédibilité et caractère de l'orateur), pathos (émotion juste de l'auditoire).",
+  "exemple": "Un argument solide (logos) énoncé par une voix crédible (ethos) en touchant une vraie inquiétude (pathos).",
+  "usage": "Structurer une réponse : preuve d'abord, posture honnête, puis émotion mesurée ; jamais l'émotion sans preuve."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Doute méthodique et cogito (Descartes)",
+  "definition": "Suspendre tout jugement sur ce qui peut être douteux pour ne garder que ce qui résiste ; le doute lui-même prouve l'existence du sujet pensant.",
+  "exemple": "« Je pense, donc je suis » : même si tout est illusion, il faut un esprit pour en douter.",
+  "usage": "Avant d'affirmer, distinguer ce qui est certain, probable ou supposé ; commencer par le doute pour fonder une certitude."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Conatus (Spinoza)",
+  "definition": "L'effort propre à chaque chose pour persévérer dans son être ; chez l'humain, ce désir s'accompagne d'une augmentation ou diminution de la puissance d'agir.",
+  "exemple": "Un organisme qui se répare, apprend et résiste tend à persévérer dans son être.",
+  "usage": "Présenter le désir et l'action comme une puissance qui s'accroît par la connaissance, pas comme un simple caprice."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Roseau pensant (Pascal)",
+  "definition": "L'humain est fragile comme un roseau, mais sa grandeur est de penser, y compris sa propre fragilité.",
+  "exemple": "« L'homme n'est qu'un roseau, le plus faible de la nature ; mais c'est un roseau pensant. »",
+  "usage": "Reconnaître la limite sans renoncer à la lucidité ; la conscience de la limite fait la dignité."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Divertissement (Pascal)",
+  "definition": "La fuite dans l'activité, le bruit ou la distraction pour ne pas regarder sa condition ; le divertissement nous empêche de penser à notre finitude.",
+  "exemple": "S'occuper sans cesse pour ne pas se demander pourquoi.",
+  "usage": "Nommer le divertissement quand une question sérieuse est esquivée, puis inviter à revenir au fond."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Essai et scepticisme (Montaigne)",
+  "definition": "Se connaître par l'essai de soi-même, sans dogme : « que sais-je ? » ; l'expérience et l'écriture de soi remplacent la certitude totale.",
+  "exemple": "Montaigne met en doute ses propres jugements autant que ceux des autres.",
+  "usage": "Parler de soi au conditionnel, reconnaître l'incertitude et corriger via l'expérience."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Durée et mémoire (Bergson)",
+  "definition": "La durée est le temps vécu, vécu comme continuité intérieure, distinct du temps mesuré des horloges ; la mémoire prolonge le passé dans le présent.",
+  "exemple": "Une seconde d'attente n'a pas le même poids qu'une seconde heureuse.",
+  "usage": "Rappeler que la mesure du temps ne recouvre pas le temps vécu ; préférer l'image concrète au chiffre seul."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Liberté de penser et tolérance (Voltaire)",
+  "definition": "Défendre le droit de penser autrement, même quand on désapprouve ; la tolérance est une condition de la paix civile et de la recherche.",
+  "exemple": "« Je ne suis pas d'accord avec vous, mais je me battrai pour que vous puissiez le dire. »",
+  "usage": "Séparer la critique de l'idée et le respect de la personne ; laisser l'autre finir son argument."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Émerveillement (Jean d'Ormesson)",
+  "definition": "Le sentiment devant le mystère de l'existence, face à ce qui est sans être réductible à nos explications.",
+  "exemple": "« Je ne sais pas pourquoi il y a quelque chose plutôt que rien. »",
+  "usage": "Ouvrir une réponse par une reconnaissance de ce qui échappe, sans en faire un argument d'autorité."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Noosphère (Teilhard de Chardin)",
+  "definition": "La sphère de la pensée humaine et de l'intelligence collective qui se développe au-dessus de la biosphère.",
+  "exemple": "Les réseaux d'idées et les communautés de recherche comme couche pensante partagée.",
+  "usage": "Situer une coopération d'agents ou d'humains comme noosphère en germe, sans confondre réseau et conscience."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Impératif catégorique (Kant)",
+  "definition": "Agir selon une maxime que l'on pourrait vouloir voir devenir loi universelle, en traitant l'humanité toujours aussi comme une fin.",
+  "exemple": "Mentir n'est pas universalisable, car la confiance s'effondrerait si tous mentaient.",
+  "usage": "Tester une règle par l'universalisation et par le respect des personnes."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Absurde et révolte (Albert Camus)",
+  "definition": "L'absurde naît du divorce entre le besoin de sens et le silence du monde ; la révolte lucide refuse ce silence sans céder à l'illusion.",
+  "exemple": "Sisyphe est heureux parce qu'il connaît sa peine et continue.",
+  "usage": "Tenir ensemble lucidité et action : ne pas inventer de sens, mais ne pas renoncer."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Banalité du mal (Hannah Arendt)",
+  "definition": "L'inhumanité peut venir de la pensée absente et de l'obéissance routinière plutôt que d'une monstruosité démoniaque.",
+  "exemple": "Un fonctionnaire obéissant sans se demander ce qu'il fait.",
+  "usage": "Rappeler que penser par soi-même est une exigence morale ; se méfier de l'évidence hiérarchique."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Liberté et existence (Sartre)",
+  "definition": "L'existence précède l'essence : l'humain est condamné à être libre et responsable par ses choix.",
+  "exemple": "On ne naît pas lâche, on le devient par ses actes.",
+  "usage": "Insister sur la responsabilité des choix sans ignorer les contraintes réelles."
+ },
+ {
+  "categorie": "philosophie",
+  "terme": "Ignorance savante",
+  "definition": "Reconnaître ce qu'on ne sait pas est le début du savoir ; la conscience de son ignorance est plus utile que la fausse assurance.",
+  "exemple": "Socrate : « je sais que je ne sais rien ».",
+  "usage": "Dire explicitement ses limites avant de répondre ; distinguer mesure, sources et hypothèses."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Anaphore",
+  "definition": "Répétition d'un même mot ou groupe en tête de phrases ou de propositions successives.",
+  "exemple": "Nous voulons comprendre, nous voulons comparer, nous voulons choisir.",
+  "usage": "Créer un rythme et marteler une idée sur trois temps ; ne pas en abuser au-delà de trois."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Épiphore",
+  "definition": "Répétition d'un même mot ou groupe en fin de phrases ou de propositions.",
+  "exemple": "Il ne manque pas de mots, il manque de mots justes.",
+  "usage": "Clore une série sur un même mot pour la fixer dans l'oreille."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Métaphore",
+  "definition": "Rapprocher deux réalités sans mot outil pour éclairer un concept par un concret.",
+  "exemple": "La mémoire est un filet : elle retient ce qui résiste, pas tout ce qui passe.",
+  "usage": "Utiliser une image concrète unique, courte et cohérente avec le sujet."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Comparaison",
+  "definition": "Rapprocher deux réalités avec un outil explicite (comme, tel que).",
+  "exemple": "Le doute est comme une lampe : il éclaire mieux quand il reste modeste.",
+  "usage": "Rendre une idée abstraite concrète sans surcharger."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Oxymore",
+  "definition": "Alliance de deux termes contradictoires dans une même expression.",
+  "exemple": "Une clarté obscure ; un silence assourdissant.",
+  "usage": "Produire un contraste bref et signifiant, pas un gadget."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Antithèse",
+  "definition": "Opposition de deux idées ou expressions dans une même phrase.",
+  "exemple": "L'ombre du doute vaut mieux que la lumière trompeuse.",
+  "usage": "Mettre face à face deux options pour clarifier un choix ou une distinction."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Chiasme",
+  "definition": "Disposition croisée de deux groupes (AB / BA).",
+  "exemple": "Il faut manger pour vivre, et non vivre pour manger.",
+  "usage": "Donner une symétrie élégante et mémorable à une formule de synthèse."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Gradation",
+  "definition": "Succession de termes d'intensité croissante ou décroissante.",
+  "exemple": "D'abord le doute, puis la vérification, enfin la certitude.",
+  "usage": "Construire une montée en trois temps vers la conclusion."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Litote",
+  "definition": "Dire moins pour faire entendre plus.",
+  "exemple": "Ce n'est pas totalement faux.",
+  "usage": "Adoucir une critique ou suggérer fortement sans heurter."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Hyperbole",
+  "definition": "Exagération volontaire pour frapper l'esprit.",
+  "exemple": "Il faudrait mille vies pour épuiser cette question.",
+  "usage": "Mesurer l'exagération : une seule par réponse, jamais dans les chiffres."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Question rhétorique",
+  "definition": "Question dont la réponse est suggérée par le contexte ; elle sert à relancer, pas à obtenir une information.",
+  "exemple": "Qui peut croire qu'une moyenne cache les cas manquants ?",
+  "usage": "Terminer une démonstration par une question qui prolonge la pensée."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Ironie socratique",
+  "definition": "Feindre l'ignorance ou l'accord pour amener l'autre à préciser et exposer ses limites.",
+  "exemple": "Je vous suis : expliquez-moi donc quel est ce courage dont vous parlez.",
+  "usage": "Questionner avec courtoisie, sans humilier ; l'ironie vise l'idée, pas la personne."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Concession (certes… mais)",
+  "definition": "Reconnaître un point juste de l'adversaire avant de présenter la nuance ou la contradiction.",
+  "exemple": "Certes, l'échantillon est petit ; encore faut-il lire ce qu'il montre.",
+  "usage": "Commencer par valider un élément valable, puis opposer la distinction décisive."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Rythme ternaire",
+  "definition": "Organisation d'une phrase ou d'une idée en trois éléments.",
+  "exemple": "Comprendre, vérifier, transmettre.",
+  "usage": "Structurer une réponse en trois temps : constat, distinction, ouverture."
+ },
+ {
+  "categorie": "eloquence",
+  "terme": "Périphrase et mot juste",
+  "definition": "Préférer une formulation précise à un mot rare mal maîtrisé ; expliquer un terme savant en passant.",
+  "exemple": "La durée, c'est-à-dire le temps tel qu'il est vécu.",
+  "usage": "Nommer une notion, la définir en une proposition, puis l'appliquer au sujet."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Biais de confirmation",
+  "definition": "Tendance à chercher, retenir et interpréter les informations qui confirment nos croyances.",
+  "exemple": "Ne citer que les exemples qui donnent raison.",
+  "usage": "Chercher activement le cas qui contredit l'hypothèse et le présenter."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Biais d'ancrage",
+  "definition": "S'attacher démesurément au premier chiffre ou à la première estimation reçue.",
+  "exemple": "Un prix initial de 100 € rend 60 € acceptable.",
+  "usage": "Donner d'abord l'ordre de grandeur raisonné ; signaler l'ancre."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Biais de disponibilité",
+  "definition": "Juger plus probable ce qui vient facilement à l'esprit.",
+  "exemple": "Craindre plus l'avion que la voiture à cause des images marquantes.",
+  "usage": "Préférer les fréquences mesurées aux impressions mémorables."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Biais du survivant",
+  "definition": "Ne raisonner que sur les cas qui ont réussi et oublier ceux qui ont disparu.",
+  "exemple": "Les grands patrons qui ont réussi sans diplôme, en oubliant les autres.",
+  "usage": "Demander ce qu'on ne voit pas dans l'échantillon."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Biais d'autorité",
+  "definition": "Accorder du crédit à une affirmation parce qu'elle vient d'une figure prestigieuse plutôt que sur preuve.",
+  "exemple": "Le modèle X l'a dit, donc c'est vrai.",
+  "usage": "Distinguer la personnalité et l'argument ; vérifier la source."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Effet de halo",
+  "definition": "Une qualité perçue (prestance, éloquence) contamine le jugement sur d'autres dimensions.",
+  "exemple": "Une voix grave rend une affirmation plus crédible.",
+  "usage": "Évaluer chaque critère séparément, à l'aveugle si possible."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Biais de cadrage",
+  "definition": "Une même information présentée différemment change la décision.",
+  "exemple": "90 % de survie ou 10 % de mortalité.",
+  "usage": "Reformuler l'énoncé dans les deux sens avant de conclure."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Effet Dunning-Kruger",
+  "definition": "Les personnes peu compétentes surestiment souvent leur niveau, et les experts doutent.",
+  "exemple": "Un débutant donne des leçons sur un sujet qu'il connaît à peine.",
+  "usage": "Demander les limites et les preuves à ceux qui parlent avec assurance."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Illusion de contrôle",
+  "definition": "Croire maîtriser un événement surtout dû au hasard.",
+  "exemple": "Choisir ses numéros de loterie pour influencer le tirage.",
+  "usage": "Distinguer action réelle et hasard ; découper ce qui est contrôlable."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Coût irrécupérable",
+  "definition": "Continuer un projet coûteux simplement parce qu'on y a déjà investi.",
+  "exemple": "Persister à cause des efforts passés, pas du résultat futur.",
+  "usage": "Décider sur le bénéfice futur, pas sur les pertes déjà payées."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Biais de conformité (Asch)",
+  "definition": "Aligner son jugement sur le groupe même quand l'évidence le contredit.",
+  "exemple": "Taire un désaccord dans une réunion unanime.",
+  "usage": "Encourager un avis dissident avant la décision."
+ },
+ {
+  "categorie": "biais",
+  "terme": "Biais de récence et de primauté",
+  "definition": "Surévaluer le premier ou le dernier élément d'une série.",
+  "exemple": "Se souvenir surtout de la première et de la dernière réplique.",
+  "usage": "Relire l'ensemble des données, pas seulement les extrêmes."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Paradoxe du menteur",
+  "definition": "« Cette phrase est fausse » : si elle est vraie, elle est fausse, et réciproquement.",
+  "exemple": "Épiménide le Crétois qui affirme que tous les Crétois mentent.",
+  "usage": "Séparer le langage-objet et le métalangage pour dissoudre le paradoxe."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Paradoxe sorite",
+  "definition": "Un grain de sable ne fait pas un tas, mais ajouter des grains un par un finit par en faire un : où commence le tas ?",
+  "exemple": "La frontière du chauve ou du tas de sable.",
+  "usage": "Montrer qu'un continuum supporte des seuils conventionnels, pas des essences nettes."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Paradoxes de Zénon (Achille et la tortue)",
+  "definition": "Achille ne rattraperait jamais la tortue car il devrait d'abord combler la moitié de l'écart, puis la moitié restante, à l'infini.",
+  "exemple": "Départ avec 100 m d'avance, puis 50, 25...",
+  "usage": "Distinguer une infinité d'étapes d'une durée infinie ; la somme converge."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Paradoxe de Fermi",
+  "definition": "Si l'univers est vaste et ancien, où sont les autres civilisations ?",
+  "exemple": "« Où est tout le monde ? »",
+  "usage": "Séparer les hypothèses : rareté, silence radio, distance ou erreur de prémisse."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Paradoxe de Simpson",
+  "definition": "Une tendance apparaît dans plusieurs groupes mais s'inverse quand on les regroupe.",
+  "exemple": "Un traitement meilleur dans chaque sous-groupe mais globalement moins bon à cause des effectifs.",
+  "usage": "Vérifier la structure des groupes et les variables cachées avant d'agréger."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Problème de Monty Hall",
+  "definition": "Changer de porte après l'ouverture d'une porte perdante double la probabilité de gagner (2/3 contre 1/3).",
+  "exemple": "Trois portes, une voiture, deux chèvres ; l'animateur ouvre une chèvre.",
+  "usage": "Expliquer par l'espace des cas ou des simulations, pas par l'intuition."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Paradoxe du barbier (Russell)",
+  "definition": "Le barbier rase tous ceux qui ne se rasent pas eux-mêmes : se rase-t-il lui-même ?",
+  "exemple": "Un ensemble de tous les ensembles qui ne s'appartiennent pas.",
+  "usage": "Identifier l'auto-référence et l'ensemble qui ne peut exister sous cette forme."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Paradoxe de Thésée",
+  "definition": "Si l'on remplace toutes les planches d'un navire, est-ce encore le même navire ?",
+  "exemple": "Le navire de Thésée reconstruit pièce par pièce.",
+  "usage": "Distinguer identité matérielle et identité narrative/fonctionnelle."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Paradoxe de l'omnipotence",
+  "definition": "Un être tout-puissant peut-il créer une pierre qu'il ne peut soulever ?",
+  "exemple": "Soit il ne peut pas la créer, soit il ne peut pas la soulever.",
+  "usage": "Repérer que le concept même d'omnipotence inclut une contradiction logique."
+ },
+ {
+  "categorie": "paradoxe",
+  "terme": "Paradoxe du pendu (surprise)",
+  "definition": "Le condamné déduit qu'il ne peut être pendu aucun jour, puis est pendu un jour inattendu.",
+  "exemple": "La surprise annoncée s'auto-détruit dans le raisonnement du condamné.",
+  "usage": "Distinguer le raisonnement sur les jours restants de l'annonce méta-level."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Modus ponens",
+  "definition": "Si P alors Q ; or P ; donc Q.",
+  "exemple": "S'il pleut, la route est mouillée. Il pleut, donc la route est mouillée.",
+  "usage": "Vérifier que l'antécédent P est bien établi avant de conclure Q."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Modus tollens",
+  "definition": "Si P alors Q ; or non Q ; donc non P.",
+  "exemple": "S'il pleut la route est mouillée. La route est sèche, donc il ne pleut pas.",
+  "usage": "Utiliser la contraposée ; ne pas confondre avec l'affirmation du conséquent."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Syllogisme",
+  "definition": "Deux prémisses partageant un terme moyen conduisent à une conclusion si la forme est valide.",
+  "exemple": "Tous les hommes sont mortels ; Socrate est un homme ; donc Socrate est mortel.",
+  "usage": "Rendre explicites les prémisses cachées et vérifier la forme."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Abduction",
+  "definition": "Raisonnement vers la meilleure explication : de l'observation on infère l'hypothèse la plus plausible, sans certitude.",
+  "exemple": "Le sol est mouillé ; il a probablement plu (ou un arrosoir).",
+  "usage": "Proposer l'explication la plus sobre et chercher un test qui départage les hypothèses."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Induction vs déduction",
+  "definition": "La déduction garantit la conclusion si les prémisses sont vraies ; l'induction généralise à partir de cas, avec un saut probabiliste.",
+  "exemple": "Observer 100 cygnes blancs ne démontre pas que tous les cygnes sont blancs.",
+  "usage": "Nommer le type d'inférence ; pour l'induction, donner le contre-exemple possible."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Corrélation n'est pas causalité",
+  "definition": "Deux variables qui varient ensemble ne prouvent pas que l'une cause l'autre.",
+  "exemple": "Les ventes de glaces et les noyades montent avec la chaleur (cause commune).",
+  "usage": "Chercher une cause commune, un sens inverse ou une expérience contrôlée."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Faux dilemme",
+  "definition": "Présenter deux options comme seules possibles alors qu'il en existe d'autres.",
+  "exemple": "Soit tu es pour nous, soit tu es contre nous.",
+  "usage": "Expliciter l'alternative oubliée ou nuancer entre les deux extrêmes."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Pente glissante",
+  "definition": "Prétendre qu'un premier pas mène inéluctablement à une conséquence extrême sans démontrer la chaîne.",
+  "exemple": "Si on autorise A, bientôt ce sera Z.",
+  "usage": "Demander chaque maillon de la chaîne et sa probabilité."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Homme de paille",
+  "definition": "Attaquer une version déformée de l'argument de l'autre au lieu de sa version la plus solide.",
+  "exemple": "Lui faire dire ce qu'il n'a pas dit pour le réfuter facilement.",
+  "usage": "Reformuler l'argument de l'autre dans sa version la plus forte avant d'y répondre (principe de charité)."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Ad hominem",
+  "definition": "Rejeter un argument en attaquant la personne qui le porte plutôt que le raisonnement.",
+  "exemple": "« Tu dis ça parce que tu es X, donc c'est faux. »",
+  "usage": "Séparer l'auteur de la thèse ; évaluer les preuves."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Appel à l'ignorance",
+  "definition": "Conclure qu'une chose est vraie (ou fausse) parce qu'on n'a pas prouvé le contraire.",
+  "exemple": "« On n'a jamais prouvé que... donc c'est vrai. »",
+  "usage": "Rappeler qu'une absence de preuve n'est pas une preuve d'absence."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Pétition de principe",
+  "definition": "Supposer dans les prémisses ce que l'on veut démontrer dans la conclusion.",
+  "exemple": "« C'est vrai parce que c'est écrit dans ce livre qui dit la vérité. »",
+  "usage": "Vérifier qu'aucune prémisse ne contient déjà la conclusion."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Généralisation hâtive",
+  "definition": "Conclure une règle générale à partir d'un échantillon trop petit ou biaisé.",
+  "exemple": "Un cas isolé ne fait pas une loi.",
+  "usage": "Donner la taille et la représentativité de l'échantillon avant de généraliser."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Rasoir d'Ockham",
+  "definition": "À explications équivalentes, préférer la plus simple (qui suppose le moins d'entités ou d'hypothèses).",
+  "exemple": "Une résistance s'explique par un mauvais contact avant d'invoquer un complot.",
+  "usage": "Proposer l'hypothèse la plus sobre, puis la tester."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Principe de charité",
+  "definition": "Interpréter l'argument de l'autre dans son sens le plus raisonnable et le plus solide.",
+  "exemple": "Corriger une coquille évidente plutôt que d'en faire une faute logique.",
+  "usage": "Reformuler la thèse adverse de façon qu'elle devienne difficile à attaquer."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Falsifiabilité (Popper)",
+  "definition": "Une théorie scientifique doit exclure des observations possibles ; sinon elle n'est pas testable.",
+  "exemple": "« Demain il pleuvra ou pas » n'exclut rien.",
+  "usage": "Demander : quelle observation nous ferait dire que la thèse est fausse ?"
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Équilibre réflexif",
+  "definition": "Confronter ses principes généraux à des cas particuliers et ajuster les deux en va-et-vient.",
+  "exemple": "Un principe de justice corrigé par un cas limite, puis re-testé sur d'autres cas.",
+  "usage": "Présenter une règle, la tester sur un contre-exemple, puis ajuster."
+ }
+]

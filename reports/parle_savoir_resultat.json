@@ -1,0 +1,71 @@
+{
+ "graine": 0,
+ "pas": 100,
+ "lr": 0.001,
+ "rang": 16,
+ "ctx": "on",
+ "groupes": {
+  "savoir": 142,
+  "refs": 144,
+  "style": 171,
+  "dialogue": 2260
+ },
+ "avant": {
+  "savoir": 7.8483,
+  "refs": 8.265,
+  "style": 7.6408,
+  "dialogue": 7.061,
+  "savoir_ctx_permute": 7.8483
+ },
+ "historique": [
+  {
+   "pas": 0,
+   "savoir": 7.8483,
+   "refs": 8.265,
+   "style": 7.6408,
+   "dialogue": 7.061,
+   "savoir_ctx_permute": 7.8483
+  },
+  {
+   "pas": 20,
+   "savoir": 7.6608,
+   "refs": 8.0523,
+   "style": 7.4872,
+   "dialogue": 6.9476,
+   "savoir_ctx_permute": 7.6608
+  },
+  {
+   "pas": 40,
+   "savoir": 7.2009,
+   "refs": 7.4835,
+   "style": 7.112,
+   "dialogue": 6.6985,
+   "savoir_ctx_permute": 7.2007
+  },
+  {
+   "pas": 60,
+   "savoir": 6.9543,
+   "refs": 7.1608,
+   "style": 6.8454,
+   "dialogue": 6.553,
+   "savoir_ctx_permute": 6.9541
+  },
+  {
+   "pas": 80,
+   "savoir": 6.8141,
+   "refs": 6.8503,
+   "style": 6.7134,
+   "dialogue": 6.3824,
+   "savoir_ctx_permute": 6.8139
+  },
+  {
+   "pas": 100,
+   "savoir": 6.6957,
+   "refs": 6.5223,
+   "style": 6.6409,
+   "dialogue": 6.2301,
+   "savoir_ctx_permute": 6.6958
+  }
+ ],
+ "secondes": 15.4
+}
