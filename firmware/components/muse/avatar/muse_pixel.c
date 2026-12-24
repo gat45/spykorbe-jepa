@@ -934,6 +934,20 @@ float orb_world_surprise(void) { return orb_wm_on ? wm.surprise : 0.f; }
 #else
 float orb_world_surprise(void) { return 1.f; }
 #endif
+/* bleu_outils.c : modèle du matériel, canal par canal. gain contre la meilleure référence (persistance, moyenne) ; NAN : ne bouge pas. */
+int orb_monde_lit(float gain[11])
+{
+#ifdef CONFIG_MUSE_BOARD_WAVESHARE_S3_18
+    if (!orb_wm_on || !wm.ready) return 0;
+    for (int j = 0; j < 11; j++) {
+        float b = wm.err[j][0] < wm_merr[j] ? wm.err[j][0] : wm_merr[j];
+        gain[j] = wm.err[j][0] < 1e-9f || b < 1e-9f ? NAN : 1 - wm.err_mix[j] / b;
+    }
+    return 11;
+#else
+    (void)gain; return 0;
+#endif
+}
 /* persona.h : entrées brutes de la représentation des deux registres.
  * Taux des 11 faces du SNN (population si elle tourne, sinon réseau 100/200),
  * surprise des faces, surprise du world model, 4 latents GHA. */

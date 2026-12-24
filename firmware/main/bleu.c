@@ -2,8 +2,10 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "freertos/idf_additions.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -246,42 +248,142 @@ static const char *bleu_contexte(unsigned reg)
 typedef struct { uint8_t dit, reac; } gout_t;
 static gout_t s_gout[3][GOUT_MAX];
 static struct { unsigned dit_appris, reac_appris, dit_explo, reac_explo, sauve; } s_gs;
-static struct { int reg, i; bool appris; int64_t fin_us; } s_attente = {.i = -1};
+static struct { int reg, i; bool appris; int64_t fin_us; int ref; } s_attente = {.i = -1, .ref = -1};   /* ref : référence des années 80-2000, au lieu d'une phrase */
+#include "refs_annees.h"
+#include "bleu_culture.h"
+extern void orb_faces_lentes(float o[11]);
+extern void bleu_jepa_read(float *skill, float *surprise, int *ready);
+static aig_gout_t s_af[AIG_F], s_ah[AIG_H];
+static void gout_charge(void);
+static SemaphoreHandle_t s_aig_mx;
+static struct { bool force; aig_etat_t e; } s_banc;   /* >culture.etat= : essai seulement */
+static bool aig_maintenant(aig_etat_t *e, float pf[AIG_F], float ph[AIG_H])
+{
+    if (s_banc.force) *e = s_banc.e;
+    else {
+        float r[11], lat[4], sk; int pret; memset(e, 0, sizeof *e);
+        orb_persona_raw(r, &e->faces, &e->monde, lat);
+        bleu_jepa_read(&sk, &e->jepa, &pret); if (!pret) e->jepa = 0;
+        orb_faces_lentes(e->face);
+        for (int f = 0; f < 11; f++) e->snn += e->face[f] / 11;
+        extern int bleu_interlocuteur(int *age_s); int age; int q = bleu_interlocuteur(&age);
+        e->appel = q > 0 && age >= 0 && age < 60 ? 1 - age / 60.f : 0;   /* ecoute.c : le Bleu ou Spykorbe vient d'être nommé */
+    }
+    return aig_probas(e, s_af, s_ah, pf, ph);
+}
+static bool contient(const char *t, const char *m)   /* sans casse, lettres accentuées telles quelles */
+{
+    size_t n = strlen(m);
+    for (; *t; t++) if (!strncasecmp(t, m, n)) return true;
+    return false;
+}
+/* Choisit une référence : genre 0 comique, 1 musique, -1 au choix ; dec 80, 90, 0 (2000), -1 au choix ; sujet : un mot, ou NULL. */
+bool bleu_culture(unsigned reg, int genre, int dec, const char *sujet, bool gout, char *o, size_t cap, bleu_ref_t *r)
+{
+    static uint8_t vu[REFS_N]; static uint8_t tour;   /* tour de la dernière fois : pas de répétition avant 24 autres */
+    gout_charge();
+    static float w[REFS_N];   /* sous le verrou : hors de la pile (la console n'a que ~3 Kio) */
+    aig_etat_t e; float pf[AIG_F], ph[AIG_H], t = 0;
+    if (!s_aig_mx || xSemaphoreTake(s_aig_mx, pdMS_TO_TICKS(500)) != pdTRUE) return false;
+    bool actif = aig_maintenant(&e, pf, ph); int c = -1;
+    for (int passe = 0; passe < 2 && t <= 0; passe++)
+        for (int i = 0; i < REFS_N; i++) {
+            const ref_t *x = &REFS[i]; w[i] = 0;
+            if ((genre >= 0 && x->genre != genre) || (dec >= 0 && x->dec != dec)) continue;
+            if (sujet && *sujet && !contient(x->fait, sujet) && !contient(x->vanne, sujet)) continue;
+            if (!passe && vu[i] && (uint8_t)(tour - vu[i]) < 24) continue;
+            t += w[i] = pf[ref_famille(x)] * ph[x->humeur];
+        }
+    if (t > 0) {
+        float u = (esp_random() >> 8) / 16777216.f * t;
+        for (int i = 0; i < REFS_N; i++) if (w[i] > 0) { c = i; if ((u -= w[i]) < 0) break; }
+        if (!++tour) tour = 1;
+        vu[c] = tour;
+    }
+    xSemaphoreGive(s_aig_mx);
+    if (c < 0) return false;
+    const ref_t *x = &REFS[c]; int fam = ref_famille(x);
+    snprintf(o, cap, "%s %s", x->fait, reg == 2 ? REF_SOUTENU[x->humeur] : x->vanne);
+    if (gout) { s_attente.i = -1; s_attente.fin_us = 0; s_attente.appris = false; s_attente.ref = c; }
+    *r = (bleu_ref_t){.famille = AIG_FAMILLE[fam], .humeur = AIG_HUMEUR[x->humeur], .p_famille = pf[fam], .p_humeur = ph[x->humeur], .jepa = e.jepa, .faces = e.faces, .monde = e.monde, .snn = e.snn, .snn_vote = actif};
+    ESP_LOGI(TAG, "aiguilleur : %s (%.2f, SNN %s), %s (%.2f ; jepa %.2f faces %.2f monde %.2f) -> n° %d", r->famille, r->p_famille, actif ? "vote" : "au repos", r->humeur, r->p_humeur, e.jepa, e.faces, e.monde, c);
+    return true;
+}
+static bool culture_console(const char *line)
+{
+    if (strncmp(line, "culture", 7)) return false;
+    aig_etat_t e; float pf[AIG_F], ph[AIG_H], f = 0; int face = -1, n;
+    gout_charge();
+    if (!strcmp(line, "culture.etat=reel")) s_banc.force = false;
+    else if ((n = sscanf(line, "culture.etat=%f,%f,%f,%d,%f", &s_banc.e.jepa, &s_banc.e.faces, &s_banc.e.monde, &face, &f)) >= 3) {   /* jepa,faces,monde[,face active,taux] */
+        memset(s_banc.e.face, 0, sizeof s_banc.e.face); s_banc.e.snn = 0;
+        if (n == 5 && face >= 0 && face < 11) { s_banc.e.face[face] = f; s_banc.e.snn = f / 11; }
+        s_banc.force = true;
+    } else if (!strcmp(line, "culture.dis")) {
+        static char t[300]; bleu_ref_t r; int g = bleu_registre();
+        bool ok = bleu_culture((unsigned)g, -1, -1, NULL, false, t, sizeof t, &r);
+        printf("@culture dis %s : %s\n", ok && bleu_dire_reg((unsigned)g, t) ? "ok" : "refus", ok ? t : "-"); return true;
+    } else if (strcmp(line, "culture")) return false;
+    bool a = aig_maintenant(&e, pf, ph);
+    printf("@culture refs=%d %s snn=%s jepa=%.3f faces=%.3f monde=%.3f activite=%.5f |", REFS_N, s_banc.force ? "ETAT FORCE" : "etat reel", a ? "vote" : "repos", e.jepa, e.faces, e.monde, e.snn);
+    for (int i = 0; i < AIG_F; i++) printf(" %s=%.2f(%u/%u)", AIG_FAMILLE[i], pf[i], s_af[i].reac, s_af[i].dit);
+    printf(" |"); for (int i = 0; i < AIG_H; i++) printf(" %s=%.2f(%u/%u)", AIG_HUMEUR[i], ph[i], s_ah[i].reac, s_ah[i].dit);
+    printf("\n"); return true;
+}
 static void gout_charge(void)
 {
     static bool fait; if (fait) return; fait = true;
     nvs_handle_t h;
     if (nvs_open("bleu", NVS_READONLY, &h) != ESP_OK) return;
     for (int r = 1; r <= 2; r++) { size_t n = sizeof s_gout[r]; nvs_get_blob(h, r == 1 ? "gout1" : "gout2", s_gout[r], &n); }
+    { size_t n = sizeof s_af; nvs_get_blob(h, "aig_f", s_af, &n); n = sizeof s_ah; nvs_get_blob(h, "aig_h", s_ah, &n); }
     nvs_close(h);
 }
-static void gout_sauve(void)
+static void gout_ecrit(void *a)   /* pile interne : la tâche « bleu » a la sienne en PSRAM et ne doit pas écrire la flash */
 {
+    (void)a;
     nvs_handle_t h;
-    if (nvs_open("bleu", NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_open("bleu", NVS_READWRITE, &h) != ESP_OK) vTaskDelete(NULL);
+    nvs_set_blob(h, "aig_f", s_af, sizeof s_af); nvs_set_blob(h, "aig_h", s_ah, sizeof s_ah);
     nvs_set_blob(h, "gout1", s_gout[1], sizeof s_gout[1]); nvs_set_blob(h, "gout2", s_gout[2], sizeof s_gout[2]);
     nvs_commit(h); nvs_close(h); s_gs.sauve++;
+    vTaskDelete(NULL);
+}
+static void gout_sauve(void) { (void)xTaskCreatePinnedToCore(gout_ecrit, "gout", 3072, NULL, 2, NULL, 0); }
+static void aig_compte(aig_gout_t *g, bool reac)
+{
+    g->dit++; g->reac += reac;
+    if (g->dit == 255) { g->dit /= 2; g->reac /= 2; }
 }
 /* Appelé à chaque tick : une réaction arrivée pendant la fenêtre de la dernière phrase lui est comptée. */
 static void gout_tick(void)
 {
-    if (s_attente.i < 0 || !s_attente.fin_us) return;
+    if ((s_attente.i < 0 && s_attente.ref < 0) || !s_attente.fin_us) return;
     int64_t t = esp_timer_get_time(), depuis = t - s_attente.fin_us;
     float idle = muse_state_idle_secs();
     bool reac = depuis > 1000000 && idle * 1e6f < (float)(depuis - 1000000) && depuis < 21000000;
     if (!reac && depuis < 21000000) return;
+    if (s_attente.ref >= 0) {   /* référence : la famille et l'humeur apprennent */
+        const ref_t *x = &REFS[s_attente.ref]; static unsigned n;
+        aig_compte(&s_af[ref_famille(x)], reac); aig_compte(&s_ah[x->humeur], reac);
+        ESP_LOGI(TAG, "goût : %s, %s, %s", AIG_FAMILLE[ref_famille(x)], AIG_HUMEUR[x->humeur], reac ? "réaction" : "sans réaction");
+        s_attente.ref = -1;
+        if (reac || ++n % 10 == 0) gout_sauve();
+        return;
+    }
     gout_t *g = &s_gout[s_attente.reg][s_attente.i];
     if (reac) { if (g->reac < 255) g->reac++; if (s_attente.appris) s_gs.reac_appris++; else s_gs.reac_explo++; }
     ESP_LOGI(TAG, "goût : phrase %d du registre %d, %s (%s)", s_attente.i, s_attente.reg, reac ? "réaction" : "sans réaction", s_attente.appris ? "choix appris" : "exploration");
     s_attente.i = -1;
     if (reac && (s_gs.reac_appris + s_gs.reac_explo) % 5 == 0) gout_sauve();
 }
-void bleu_parole_finie(void) { if (s_attente.i >= 0 && !s_attente.fin_us) s_attente.fin_us = esp_timer_get_time(); }   /* voix.c */
+void bleu_parole_finie(void) { if ((s_attente.i >= 0 || s_attente.ref >= 0) && !s_attente.fin_us) s_attente.fin_us = esp_timer_get_time(); }   /* voix.c */
 static const char *bleu_repertoire(unsigned reg)
 {
     static char t[300], m[120];
     static unsigned tour[3], pas[3];
     gout_charge();
+    if (esp_random() & 1) { bleu_ref_t r; if (bleu_culture(reg, -1, -1, NULL, true, t, sizeof t, &r)) return t; }   /* une fois sur deux : une référence */
     const bool sp = reg == 2;
     const unsigned n_rep = sp ? REP_N(rep_soutenu) : REP_N(rep_bleu);
     const unsigned n_per = sp ? REP_N(eg_perso_spykorbe) : REP_N(eg_perso_bleu);
@@ -303,7 +405,7 @@ static const char *bleu_repertoire(unsigned reg)
         if (s_gout[reg][i].dit < 255) s_gout[reg][i].dit++;
         if (s_gout[reg][i].dit == 255 || s_gout[reg][i].reac == 255) for (unsigned k = 0; k < GOUT_MAX; k++) { s_gout[reg][k].dit /= 2; s_gout[reg][k].reac /= 2; }
         if (appris) s_gs.dit_appris++; else s_gs.dit_explo++;
-        s_attente.reg = (int)reg; s_attente.i = (int)i; s_attente.appris = appris; s_attente.fin_us = 0;
+        s_attente.reg = (int)reg; s_attente.i = (int)i; s_attente.appris = appris; s_attente.fin_us = 0; s_attente.ref = -1;
     }
     if (i < n_rep) return sp ? rep_soutenu[i] : rep_bleu[i];
     i -= n_rep;
@@ -347,8 +449,11 @@ static void bleu_task(void *arg)
     }
 }
 
+void bleu_gout_info(unsigned *dites, unsigned *reactions) { *dites = s_gs.dit_appris + s_gs.dit_explo; *reactions = s_gs.reac_appris + s_gs.reac_explo; }
 bool bleu_console(const char *line)
 {
+    if (culture_console(line)) return true;
+    { extern bool bleu_outils_console(const char *); if (bleu_outils_console(line)) return true; }   /* bleu_outils.c */
     { extern void conscience_external(void); conscience_external(); }   /* conscience.h : >bleu.now n'est pas une initiative */
     { extern bool journal_console(const char *); if (journal_console(line)) return true; }   /* journal.py */
     { extern bool notes_console(const char *); if (notes_console(line)) return true; }   /* notes.py */
@@ -374,7 +479,7 @@ bool bleu_console(const char *line)
     } else if (!strcmp(line, "bleu.dis")) {   /* une phrase du répertoire, tout de suite */
         int reg = (int)atomic_load(&s_perso);
         const char *p = bleu_repertoire(reg ? (unsigned)reg : 1u);
-        s_attente.i = -1;   /* une phrase demandée à la console ne mesure pas le goût */
+        s_attente.i = s_attente.ref = -1;   /* une phrase demandée à la console ne mesure pas le goût */
         printf("@bleu dis %s : %s\n", bleu_dire_reg((unsigned)(reg ? reg : 1), p) ? "ok" : "refus", p);
         return true;
     } else if (!strcmp(line, "bleu.now")) {
@@ -433,6 +538,7 @@ void bleu_start(void)
 }
 void bleu_ready(void)
 {
+    s_aig_mx = xSemaphoreCreateMutex();
     bleu_restore();
     bleu_voix_depart();
     bleu_ecoute_depart();

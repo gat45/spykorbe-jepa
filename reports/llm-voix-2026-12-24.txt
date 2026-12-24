@@ -1,0 +1,10 @@
+# 24/12/2026 matin : le petit LLM local branché sur la voix (« raconte-moi quelque chose », >llm.dis).
+Avant : bleu_llm.c n'écrivait que sur la console, aucun appel à la voix.
+Maintenant : la carte annonce, le LLM écrit une histoire courte (llm_conte.h), rend sa mémoire, PicoTTS la dit.
+  Repli sur une phrase du répertoire si la mémoire manque ; un appui sur la touche interrompt.
+Relecture sur PC, même code C et mêmes poids (pas le même hasard) : 18 histoires sur 18 dicibles, 2 à 39 jetons, 1 à 3 phrases.
+  Sans ces réglages (température 0,5 ou 0,8, longueur libre) : bien plus de mots inventés.
+Limites : 327 k paramètres, style TinyStories ; accords faux (« il ... elle ») et mots inventés (« mouillon », « l'adre », « créattait »).
+  Il ne converse pas et ne répond pas à une question.
+NON VERIFIE SUR LA CARTE (débranchée) : durée réelle (~8 jetons/s mesurés le 23/12), mémoire avec Muse connectée, son.
+App compilée : sha256 c49bacc2...

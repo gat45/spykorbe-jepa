@@ -31,6 +31,17 @@ Wi-Fi. Muse uses it through the commands it lists.
 - If it lists `ble.*` commands, it can scan for and talk to nearby Bluetooth
   LE devices: one at a time, and only devices the user means.
 - `device.health` covers its battery, power and network.
+- If it lists `bleu.*` commands, a small local agent runs on it (SpykOrbe, « le
+  Bleu »): spiking neurons, a JEPA predictor, a tiny French story LLM, its own
+  voice and ears. `bleu.etat` reads it all at once; `bleu.snn`, `bleu.jepa`,
+  `bleu.monde` and `bleu.ecoute` give the details. `bleu.dis` makes it speak with
+  its own voice, `bleu.culture` gives French comedy and music references of the
+  80s, 90s and 2000s, `bleu.llm` asks its LLM to continue a story.
+- The user can call each one by name while talking: « Muse, … » is for you; « le
+  Bleu, … » or « Spykorbe, … » is for the gadget's local agent, which answers
+  that request aloud by itself. Then don't speak over it: answer in one short
+  line, or only if it asked you something. `bleu.etat` gives `dernier_nomme`. These are measured
+  values: quote them as they are, negative ones too.
 
 ## Status
 

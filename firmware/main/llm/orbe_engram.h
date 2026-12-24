@@ -8,6 +8,15 @@
  * Intégration : résidu ajouté au hidden avant la LayerNorm finale, puis
  * logits = LN(hidden) @ wte^T. Singleton, un seul propriétaire.
  * orbe_engram_reset() est appelé par transformer_reset(). */
+/* 24/12 : la table (384 Kio) reste en flash, une ligne de 96 octets lue par jeton ; seul le reste est en PSRAM. */
+#include <stdbool.h>
+#include <stdint.h>
+typedef struct { float s_table, s_gw, s_gb, s_proj; int8_t gw[96 * 96], gb[96], proj[96 * 96]; } eng_reste_t;
+#define ENG_TABLE_OFF 16u
+#define ENG_SUITE_OFF (16u + 4096u * 96u)
+extern const eng_reste_t *eng_r;
+extern bool (*eng_ligne)(unsigned idx, int8_t out[96]);
+extern const float *(*eng_appris)(unsigned idx);
 void orbe_engram_reset(void);
 /* Ajoute la contribution Engram du token tok au hidden (D = 96) :
  *   emb  = table[hash(3 derniers tokens)]

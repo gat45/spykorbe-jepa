@@ -71,6 +71,23 @@ void *bleu_pack_load(const char *nom, size_t taille)
     }
     return d;
 }
+bool bleu_pack_ou(const char *nom, size_t taille, const void **partition, uint32_t *off)
+{
+    trouve_t r; uint32_t c = 0;
+    if (!trouve(nom, &r) || r.e.taille != taille) return false;
+    uint8_t *b = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!b) return false;
+    bool ok = true;
+    for (uint32_t o = 0; ok && o < r.e.taille; o += 4096) {
+        uint32_t n = r.e.taille - o < 4096 ? r.e.taille - o : 4096;
+        ok = esp_partition_read(r.p, r.base + r.e.off + o, b, n) == ESP_OK;
+        c = esp_rom_crc32_le(c, b, n);
+    }
+    heap_caps_free(b);
+    if (!ok || c != r.e.crc) { ESP_LOGE(TAG, "%s : CRC faux", nom); return false; }
+    *partition = r.p; *off = r.base + r.e.off;
+    return true;
+}
 const void *bleu_pack_map(const char *nom, uint32_t *h)
 {
     trouve_t r; const void *p = NULL; esp_partition_mmap_handle_t mh;

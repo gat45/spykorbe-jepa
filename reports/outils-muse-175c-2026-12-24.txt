@@ -1,0 +1,16 @@
+# 1.75C, 24/12/2026 : Muse interroge l'agent local (outils Link bleu.*). App sha256 783a6aa3..., « Hash of data verified ».
+Outils : bleu.etat, bleu.dis, bleu.llm, bleu.snn, bleu.jepa, bleu.monde, bleu.ecoute, bleu.registre (main/bleu_outils.c).
+12 outils SpykOrbe annoncés en tout, 3838 octets de JSON.
+Essai par le vrai chemin d'un appel de Muse (link.invoke en JSON -> répartiteur -> link.result), banc >outil.link= :
+  etat, snn, jepa, monde, ecoute, registre : réponse ok ; mode inconnu refusé ; seconde phrase refusée tant que la première attend.
+  bleu.dis : prévu, dit 0,9 s après le silence, 3,6 s de son, 0 coupure.
+  bleu.llm (console, même tâche que pour Muse) : 13 jetons en 1,12 s ; avec dire=on : 7 jetons en 0,67 s puis dit par la voix.
+  Les 44 exemples de voix sont intacts, aucun redémarrage.
+LLM : la table Engram (384 Kio) reste en flash, une ligne de 96 octets lue par jeton. PSRAM prise pendant l'écriture :
+  ~510 Kio (1906 -> 1399 libres). Sorties identiques octet pour octet sur PC (18 histoires).
+  Avant, avec Muse connectée (~740 Kio libres relevés ce matin), il ne pouvait pas démarrer.
+SNN : carte immobile, activité des 11 faces = 0 et 0 impulsion, confirmé par >w.dump : le réseau est silencieux au repos.
+JEPA après 40 à 60 s : gain +9 à +12 % contre la meilleure référence naïve, 7 canaux gagnés sur 26 ; -281 % juste au démarrage.
+Modèle du matériel : gain 0 ou légèrement négatif sur tous les canaux qui bougent : il n'apporte rien au repos.
+NON VERIFIE : un appel fait par Muse elle-même (Wi-Fi « no suitable AP » pendant tout l'essai), la réponse différée de bleu.llm par
+  la file de Link, le LLM avec Muse connectée.

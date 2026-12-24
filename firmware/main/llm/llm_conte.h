@@ -29,10 +29,11 @@ static int conte_tire(const float *l, unsigned V, const int *ids, int n, float u
     return c[0];
 }
 /* Coupe à la dernière phrase entière ; rend le nombre de phrases gardées. *para : un paragraphe a commencé. */
-static int conte_coupe(char *o, bool *para)
+static int conte_coupe(char *o, size_t saut, bool *para)   /* saut : le début donné, où l'on ne coupe pas */
 {
     char *fin = NULL; int ph = 0; *para = false;
-    for (char *p = o; *p; p++) {
+    if (saut > strlen(o)) saut = strlen(o);
+    for (char *p = o + saut; *p; p++) {
         if (*p == '\n' && ph) { *para = true; break; }
         if (*p == '\n' || *p == '\r' || *p == '"') *p = ' ';
         if ((*p == '.' || *p == '!' || *p == '?') && p - o < 300) { fin = p + 1; if (++ph == 3) break; }
@@ -41,11 +42,11 @@ static int conte_coupe(char *o, bool *para)
     return ph;
 }
 /* alea() dans [0,1[ ; stop() vrai : on abandonne. Faux si rien de dicible. */
-static bool conte(int debut, float (*alea)(void), bool (*stop)(void), char *o, size_t cap, int *jetons)
+static bool conte(const char *debut, float (*alea)(void), bool (*stop)(void), char *o, size_t cap, int *jetons)
 {
     static int ids[80]; static char brut[512];
     transformer_reset();
-    int n = (int)orbe_encode(CONTE_DEBUT[debut], strlen(CONTE_DEBUT[debut]), ids, 32), n0 = n;
+    int n = (int)orbe_encode(debut, strlen(debut), ids, 40), n0 = n;
     if (n <= 0) return false;
     for (int i = 0; i < n; i++) if (transformer_step(ids[i])) return false;
     while (n < (int)transformer_capacity() - 1) {
@@ -55,11 +56,11 @@ static bool conte(int debut, float (*alea)(void), bool (*stop)(void), char *o, s
         if (transformer_step(t)) break;
         bool para;
         orbe_detokenize(ids, n, brut, sizeof brut);
-        if (conte_coupe(brut, &para) == 3 || para) break;
+        if (conte_coupe(brut, strlen(debut), &para) == 3 || para) break;
     }
     bool para;
     orbe_detokenize(ids, n, brut, sizeof brut);
-    int ph = conte_coupe(brut, &para);
+    int ph = conte_coupe(brut, strlen(debut), &para);
     *jetons = n - n0;
     if (!ph || strlen(brut) >= cap) return false;
     strcpy(o, brut);

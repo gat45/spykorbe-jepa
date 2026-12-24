@@ -1,0 +1,19 @@
+# 1.75C, 24/12/2026 matin : premier apprentissage avec la voix de l'utilisateur, au micro de la carte.
+22 demandes x 2 = 44 exemples appris en 305 s, aucun « rien entendu ». Fond -69 à -73 dB, crête -34 à -38 dB (un exemple à -11 dB).
+Wi-Fi et Muse connectés pendant tout l'apprentissage (61 relevés sur 61).
+Les exemples (caractéristiques de la voix) restent privés : non publiés.
+
+Reconnaissance, chaque exemple jugé contre les 43 autres (il ne reste donc qu'UN exemple de sa demande ; calcul sur PC, outil DTW) :
+  distance à l'autre exemple de la même demande : méd 3,94, max 12,54 ; à la demande étrangère la plus proche : méd 4,41, min 3,50.
+  règle de l'app (marge 1,05, seuil 6,32) : 28 justes (64 %), 9 confondues, 7 refusées.
+  L'autotest du 24/12 nuit (PicoTTS, 22/22) était donc beaucoup trop facile : il ne prédit pas la voix réelle.
+Variantes de caractéristiques (plus proche voisin, sans seuil, sur 44) : actuel 31 ; cepstre 1-12 32 ; delta 32 ; cmvn 31 ;
+  unité+delta 31 ; cepstre 0-12 29 ; bords rognés 20. Aucun gain net : rien changé.
+Marge 2e/1er exigée pour répondre, le reste laissé à Muse (juste / faux / à Muse) :
+  1,00 : 30/9/5   1,05 : 28/5/11   1,10 : 25/2/17 (retenu)   1,15 : 19/1/24   1,20 : 15/1/28   1,30 : 6/0/38
+  La marge est choisie sur ces mêmes 44 exemples : à confirmer sur des phrases nouvelles.
+
+Conflit trouvé : option « Muse + voix locale » activée, l'appui court et la double tape ne partaient plus jamais à Muse.
+Corrigé : la carte répond si elle est sûre, sinon la même phrase part à Muse ; la transcription de Muse, si elle est mot pour mot
+une demande connue, ajoute le son comme exemple (5 au plus par demande, les 2 premiers gardés).
+NON VERIFIE SUR LA CARTE : ce relais et Muse professeur (compilés seulement, carte débranchée de l'USB).

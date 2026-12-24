@@ -1,7 +1,7 @@
 /* bleu_llm.c 23/12 — modèle de langage français de la P4 (Transformer V1024 d96 L3 ctx64, Q8,
  * 327 k paramètres) + Engram (n-gram 3, 411 k paramètres, Q8), porté sur la 1.75C.
- * Poids dans le pack en flash (bleu_pack.h), hors de l'application : copiés en PSRAM (~745 Kio) avec l'état KV
- * (~150 Kio) au premier usage, rendus par llm.free ou quand la voix a besoin de la place.
+ * Poids dans le pack en flash (bleu_pack.h), hors de l'application : le Transformer est copié en PSRAM (~330 Kio) avec l'état
+ * KV (~150 Kio), la table Engram reste en flash (24/12 : avec Muse connectée il ne reste que ~740 Kio), au premier usage, rendus par llm.free ou quand la voix a besoin de la place.
  * Console : >llm.check (vecteurs de référence Python, sans Engram), >llm.bench, >llm.gen=<texte>,
  * >llm.engram=on|off, >llm.free. 
  * >llm.dis ou la demande « raconte » : une histoire courte, dite par la voix locale (llm_conte.h). */
@@ -25,17 +25,24 @@
 #include "esp_random.h"
 #include "muse_state.h"
 extern int transformer_engram_on;
-extern const eng_poids_t *eng_p;
+#include "esp_partition.h"
+#include "orbe_engram.h"
 void transformer_bind(const tr_poids_t *p);
 static float s_js;   /* derniers jetons/s mesurés */
+static const void *s_ep; static uint32_t s_eo;
+static bool ligne_flash(unsigned i, int8_t o[96]) { return esp_partition_read(s_ep, s_eo + ENG_TABLE_OFF + i * 96u, o, 96) == ESP_OK; }
 static bool llm_charge(void) {
     if (!tr_p) transformer_bind(bleu_pack_load("transformer", sizeof(tr_poids_t)));
-    if (tr_p && !eng_p) eng_p = bleu_pack_load("engram", sizeof(eng_poids_t));
-    return tr_p && eng_p && !transformer_init();
+    if (tr_p && !eng_r && bleu_pack_ou("engram", sizeof(eng_poids_t), &s_ep, &s_eo)) {
+        eng_reste_t *r = heap_caps_malloc(sizeof *r, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (r && esp_partition_read(s_ep, s_eo, r, 16) == ESP_OK && esp_partition_read(s_ep, s_eo + ENG_SUITE_OFF, r->gw, sizeof *r - 16) == ESP_OK) { eng_r = r; eng_ligne = ligne_flash; }
+        else heap_caps_free(r);
+    }
+    return tr_p && eng_r && !transformer_init();
 }
 static void llm_libere(void) {
     transformer_deinit();
-    heap_caps_free((void *)eng_p); eng_p = NULL;
+    heap_caps_free((void *)eng_r); eng_r = NULL;
     const void *p = tr_p; transformer_bind(NULL); heap_caps_free((void *)p);
 }
 void bleu_llm_info(float *j, int *e, int *c) { *j = s_js; *e = transformer_engram_on; *c = tr_p != NULL || s_js > 0; }
@@ -84,7 +91,7 @@ extern const char *bleu_phrase_libre(unsigned reg);
 static void llm_dis(void) {
     static char o[340]; int j = 0;
     int64_t t0 = esp_timer_get_time();
-    bool pret = llm_charge(), ok = pret && conte((int)(esp_random() % CONTE_N), c_alea, c_stop, o, sizeof o, &j);
+    bool pret = llm_charge(), ok = pret && conte(CONTE_DEBUT[esp_random() % CONTE_N], c_alea, c_stop, o, sizeof o, &j);
     int64_t dt = esp_timer_get_time() - t0;
     if (j) s_js = j * 1e6f / (float)dt;
     llm_libere();
@@ -94,7 +101,22 @@ static void llm_dis(void) {
     ESP_LOGI("llm", "%s, %d jetons en %lld ms, voix %s : %s", ok ? "histoire" : pret ? "histoire ratee, phrase du repertoire" : "memoire insuffisante, phrase du repertoire",
              j, (long long)(dt / 1000), dit ? "ok" : "refusee", ok ? o : "-");
 }
+/* Pour Muse (bleu_outils.c) : écrit la suite d'un début, sans parler. Muse est justement en train de travailler : on ne s'arrête qu'au bout de 20 s. */
+static int64_t s_fin_us;
+static bool c_trop(void) { return esp_timer_get_time() > s_fin_us; }
+static void (*s_dem_fin)(void *ctx, const char *txt, int jetons, int ms); static void *s_dem_ctx; static char s_dem_debut[128];
+static void llm_demande(void) {
+    static char o[400]; int j = 0;
+    int64_t t0 = esp_timer_get_time(); s_fin_us = t0 + 20000000;
+    bool pret = llm_charge(), ok = pret && conte(s_dem_debut[0] ? s_dem_debut : CONTE_DEBUT[esp_random() % CONTE_N], c_alea, c_trop, o, sizeof o, &j);
+    int ms = (int)((esp_timer_get_time() - t0) / 1000);
+    if (ok && ms) s_js = j * 1000.f / ms;
+    ESP_LOGI("llm", "demande de Muse : %s, %d jetons en %d ms, psram libre %u Kio", ok ? "ok" : pret ? "rien de dicible" : "memoire insuffisante", j, ms, (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+    llm_libere();
+    s_dem_fin(s_dem_ctx, ok ? o : NULL, j, pret ? ms : -1);
+}
 static bool llm_run(const char *line) {
+    if (!strcmp(line, "llm.demande")) { if (s_dem_fin) { llm_demande(); s_dem_fin = NULL; } return true; }
     if (!strcmp(line, "llm.dis")) { llm_dis(); return true; }
     if (!strcmp(line, "llm.check")) { llm_check(); return true; }
     if (!strcmp(line, "llm.bench")) {
@@ -119,6 +141,16 @@ bool bleu_llm_console(const char *line) {
     strlcpy(s_line, line, sizeof s_line);
     if (xTaskCreatePinnedToCore(llm_task, "llm", 12288, NULL, 2, NULL, 1) != pdPASS) { atomic_store(&s_busy, 0); printf("@llm erreur=tache\n"); }
     return true;
+}
+/* fin() est appelé depuis la tâche du modèle ; txt NULL : raté (ms < 0 : mémoire). Faux : occupé ou tâche refusée, fin() n'est pas appelé. */
+bool bleu_llm_texte(const char *debut, void (*fin)(void *, const char *, int, int), void *ctx) {
+    int z = 0;
+    if (!atomic_compare_exchange_strong(&s_busy, &z, 1)) return false;
+    strlcpy(s_dem_debut, debut ? debut : "", sizeof s_dem_debut);
+    s_dem_fin = fin; s_dem_ctx = ctx; strlcpy(s_line, "llm.demande", sizeof s_line);
+    if (xTaskCreatePinnedToCore(llm_task, "llm", 12288, NULL, 2, NULL, 1) == pdPASS) return true;
+    s_dem_fin = NULL; atomic_store(&s_busy, 0);
+    return false;
 }
 /* Demande « raconte » : le modèle travaille pendant que la voix annonce. */
 bool bleu_llm_raconte(int reg) { int z = atomic_load(&s_busy); s_dis_reg = reg == 2 ? 2 : 1; if (z) return false; bleu_llm_console("llm.dis"); return true; }

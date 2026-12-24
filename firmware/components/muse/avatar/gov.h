@@ -225,7 +225,9 @@ static __attribute__((noinline)) void orb_resize(Orb *o) {
     orb_n_save = 0;
 }
 
-static float gov_rates[11];
+static float gov_rates[11], gov_lent[11];
+void orb_faces_lentes(float o[11]);
+void orb_faces_lentes(float o[11]) { memcpy(o, gov_lent, sizeof gov_lent); }   /* main/bleu.c */
 static unsigned gov_n = 100;
 /* idle: no Orbe step this second (screen asleep, Muse avatar, >orb.enable=off), called at 1 Hz by the
    worker: the world model and the governor keep running on the hardware alone, the step cost and lag
@@ -363,6 +365,7 @@ static void orb_govern(const float pose[4], const float rates[11], unsigned n, u
     if(predict) wm_step(&wm,pose,rates,c);
     else wm.ready=0; /* ne pas apprendre un saut fictif à la reprise */
     bj_step(rates,c);   /* bleu_jepa.h : base commune, mesure seule */
+    for (int f = 0; f < 11; f++) gov_lent[f] += .003f * ((isfinite(rates[f]) ? rates[f] : 0) - gov_lent[f]);   /* ~1 min, pour l'aiguilleur */
     if (!idle) conscience_step(pose, rates, c);   /* conscience.h : signatures d'émergence, mesure seule */
     float next_ram_kb=predict ? wm.next[1]*320 : hwj.int_kb;
     float next_blk_kb=predict ? wm.next[2]*320 : hwj.blk_kb;

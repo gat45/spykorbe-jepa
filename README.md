@@ -32,6 +32,16 @@ avec les apports du croisement `gat45/p4` / commits JEPA :
   testé négatif (7,5–13 % sur voix inconnue) et n'est pas livré.
 - **Voix enregistrée (280 phrases, 8,86 Mo)** dans la partition `modeles` ; 0 bafouillage, premier son 3–11 ms
   pour les annonces ; touche d'écoute (appui bref/long), option Muse + voix locale.
+- **LLM local qui parle** : `435ecd6` (`llm_conte.h`, `bleu_llm.c`) — le Transformer 327 k écrit une histoire
+  courte (`>llm.gen`, `bleu.llm dire=on`) dite par la voix locale ; 18/18 histoires lisibles sur PC, style
+  TinyStories, mots inventés, ne converse pas.
+- **Muse interroge l'agent local** : `485da5c` (`bleu_outils.c/h`) — 12 outils Link `bleu.*` (`etat`, `dis`,
+  `llm`, `snn`, `jepa`, `monde`, `ecoute`, `registre`, `culture`…) ; `>outils`, `>outil=NOM`.
+- **Apprentissage & relais** : `1217703` — la carte répond si sûre (DTW), sinon envoie à Muse et ajoute la
+  transcription comme exemple si c'est une demande connue ; `orbe_apprend.h`/`apprend_pc.py` testés négatifs
+  (7,47→6,76 bits/jetons sur phrases inédites mais récits 4,63→4,84, sortie incohérente).
+- **Culture & nom** : `c6a0a2a` — références comiques/musique 80-90-2000 (`refs_annees.h`, `bleu_culture.h`),
+  appel par le nom (`aiguilleur.h`), `sound.play` proportionné.
 - **Table 32 Mo** : `firmware/partitions_muse_175c_32mb.csv` ajoute `modeles` (16 Mo à `0x1000000`) sans déplacer
   OTA/apps/files/mg_queue ; scripts `projet/firmware/esp32s3-175/flash-table.ps1`, `flash-modeles.ps1`.
 - **Sécurité** : API locale **coupée par défaut** (`s_api = false`, opt-in `>api.on`/`bleu.api`),
@@ -40,9 +50,9 @@ avec les apports du croisement `gat45/p4` / commits JEPA :
   (volume utilisateur inchangé), `spk.dsp`, `spk.stats`.
 
 ## Binaire
-- `firmware-bin/muse-gadget.bin` — SHA‑256 `9f510cc9d8401ee73f99f6822e8dfe8506cd2816fa35041a310e10d3dc46c439`
+- `firmware-bin/muse-gadget.bin` — SHA‑256 `b7447a1b6d888994da6e38ec30be187adfc893e8f4c597eb2d058885e499d0af`
   (2 953 216 o), build `MUSE_WAKEWORD=1 tools/muse/board.sh build s3` sur la source copiée de `spykorbe`
-  (commit `da83e88`, `s_api=false` dans cette copie) — **non flashé** (validation utilisateur requise).
+  (commit `c6a0a2a`, `s_api=false` dans cette copie) — **non flashé** (validation utilisateur requise).
 - `firmware/` : source complète (dont `components/picotts`, `main/llm`, `voix.c/h`, `repertoire.h`,
   `partitions_muse_175c_32mb.csv`) ; `outils/experts/` : scripts + Q8 headers + `experts.bin` ;
   `voice-samples/` : échantillons Piper fr (Tom, Gilles, UPMC, MLS, Siwis) pour tester les timbres.

@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <string.h>
 #include <esp_heap_caps.h>
+float *tr_avant;   /* SpykOrbe 24/12, apprentissage : copie de l'état caché avant l'Engram */
+void (*tr_sortie)(const float *f, float *logits);   /* correction apprise */
 int transformer_engram_on = 1;   /* SpykOrbe 23/12 : Engram commutable à chaud */
 #ifdef ORBE_ENGRAM
 #include "orbe_engram.h"
@@ -203,6 +205,7 @@ int transformer_step(int tok) {
         /* residual */
         for (int i=0;i<TR_D;i++) x[i]=x1[i]+y[i];
     }
+    if (tr_avant) memcpy(tr_avant, x, sizeof x);
 #ifdef ORBE_ENGRAM
     /* Engram P4 : résidu conditionnel avant la LayerNorm finale. */
     if (transformer_engram_on && orbe_engram_step(tok, x) != 0) return -1;
@@ -227,6 +230,7 @@ int transformer_step(int tok) {
         for (int i=0;i<TR_D;i++) acc += xf[i] * weight_at(&WTE,v,i);
         logits_out[v]=acc;
     }
+    if (tr_sortie) tr_sortie(xf, logits_out);
     for(int i=0;i<TR_VOCAB;i++)if(!isfinite(logits_out[i]))return -2;
     state->pos++;
     return 0;

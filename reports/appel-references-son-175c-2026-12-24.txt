@@ -1,0 +1,57 @@
+Carte 1.75C (COM7), 24/12/2026 vers 13 h 30. Tout est mesuré sur la carte sauf la partie 4 (PC).
+
+== 1. Références comiques et musique 80, 90, 2000 (refs_annees.h, 72 entrées : 6 familles x 12, 4 humeurs x 3)
+Faits (œuvre, artiste, année) + vanne originale ; Spykorbe dit le fait + une clôture soutenue. Ni paroles ni répliques.
+Aiguilleur : famille votée par les 11 faces du SNN lissées ~1 min, humeur par JEPA / surprises / matériel / appel par le nom, x goût appris.
+ 0.0 @culture refs=72 ETAT FORCE snn=repos jepa=0.600 faces=0.300 monde=0.800 activite=0.00000 | comiques 80=0.17(0/0) comiques 90=0.17(0/0) comiques 2000=0.17(0/0) musique 80=0.17(0/0) musique 90=0.17(0/0) musique 2000=0.17(0/0) | calme=0.00(0/0) curieux=0.18(0/0) joyeux=0.04(0/0) remué=0.78(0/0)
+ 0.0 @culture refs=72 ETAT FORCE snn=vote jepa=0.200 faces=0.100 monde=0.200 activite=0.01818 | comiques 80=0.08(0/0) comiques 90=0.08(0/0) comiques 2000=0.08(0/0) musique 80=0.61(0/0) musique 90=0.08(0/0) musique 2000=0.08(0/0) | calme=0.07(0/0) curieux=0.38(0/0) joyeux=0.31(0/0) remué=0.24(0/0)
+ 0.0 @outil.link {"method":"link.result","id":"banc","ok":true,"payload":{"texte":"Blue, du groupe Eiffel 65, cartonne en 1999. Qu'en reste-t-il pour vous, le souvenir ou la curiosité ?","famille":"musique 90","humeur":"curieux","choix":{"snn_a_vote":true,"ch
+ 0.0 @outil.link {"method":"link.result","id":"banc","ok":true,"payload":{"texte":"Daft Punk sort Discovery en 2001. La légèreté, lorsqu'elle est réussie, demande un grand sérieux.","famille":"musique 2000","humeur":"joyeux","choix":{"snn_a_vote":true,"ch
+ 0.0 @outil.link {"method":"link.result","id":"banc","ok":true,"payload":{"texte":"En 1985, Coluche lance les Restos du cœur. Voilà une œuvre qui a su prendre son temps, et le nôtre avec élégance.","famille":"comiques 80","humeur":"calme","choix":{"snn_a
+ 0.0 @outil.link {"method":"link.result","id":"banc","ok":false,"error":"Rien là-dessus dans la base de la carte."}
+ 0.0 @outil.link {"method":"link.result","id":"banc","ok":false,"error":"genre : comique ou musique ; decennie : 80, 90 ou 2000."}
+ 0.0 @outil.link {"method":"link.result","id":"banc","ok":true,"payload":{"texte":"Les Ripoux, avec Philippe Noiret et Thierry Lhermitte, c'est 1984. Qu'en reste-t-il pour vous, le souvenir ou la curiosité ?","famille":"comiques 80","humeur":"curieux","choix"
+ 0.1 @outil.link {"method":"link.result","id":"banc","ok":true,"payload":{"texte":"Omar et Fred ouvrent le Service après-vente des émissions en 2005. La légèreté, lorsqu'elle est réussie, demande un grand sérieux.","famille":"comiques 2000","humeur":"jo
+ 0.0 @outil {"payload":{"texte":"Manu Chao sort Me gustas tú en 2001. Voilà une œuvre qui a su prendre son temps, et le nôtre avec élégance.","famille":"musique 2000","humeur":"calme","choix":{"snn_a_vote":true,"chance_famille":0.27,"chance_humeur":0.31,
+ 0.0 @outil {"payload":{"texte":"OSS 117, Le Caire nid d'espions, sort en 2006. Qu'en reste-t-il pour vous, le souvenir ou la curiosité ?","famille":"comiques 2000","humeur":"curieux","choix":{"snn_a_vote":true,"chance_famille":0.13,"chance_humeur":0.34,"surp
+ 0.0 @outil {"payload":{"texte":"Linkin Park sort Hybrid Theory en 2000. Certaines époques font du bruit ; celle-ci a su en faire un style.","famille":"musique 2000","humeur":"remué","choix":{"snn_a_vote":true,"chance_famille":0.27,"chance_humeur":0.12,"surp
+Bug trouvé puis corrigé : la première version faisait déborder la pile de la tâche console (muse_serial, 5 Kio) -> panique,
+3 redémarrages. Tampons sortis de la pile ; 9 appels ensuite, aucune panique.
+Non vérifié : une vraie demande de Muse (Wi-Fi absent), l'apprentissage du goût par de vraies réactions (compteurs à 0/1).
+
+== 2. sound.play (tickets 13 et 14) : réserve proportionnée à la durée lue dans les en-têtes MP3, LLM rendu avant
+ 7.6 @son banc psram_libre_kb=1888 ancienne_reserve_960k=ok mp3_max_kb=512 mp3=132750 octets prevu_ms=22162 reserve_kb=692 decode_ms=22032 coupe=0 pcm=ok
+ 8.1 @son banc psram_libre_kb=879 ancienne_reserve_960k=refusee mp3_max_kb=512 mp3=132750 octets prevu_ms=22162 reserve_kb=622 decode_ms=19933 coupe=1 pcm=ok
+ 6.2 @son banc psram_libre_kb=735 ancienne_reserve_960k=refusee mp3_max_kb=512 mp3=132750 octets prevu_ms=22162 reserve_kb=478 decode_ms=15300 coupe=1 pcm=ok
+ 1.6 @son banc psram_libre_kb=387 ancienne_reserve_960k=refusee mp3_max_kb=256 mp3=132750 octets prevu_ms=22162 reserve_kb=129 decode_ms=4129 coupe=1 pcm=ok
+Avant : réserve fixe de 960 Kio, refusée dès 879 Kio libres (130 Ko comme 10 Ko). Après : le son passe, coupé s'il manque
+de place (truncated=true pour Muse). Non vérifié : un vrai sound.play de Muse par le réseau.
+
+== 3. Appeler par le nom (transcription de Muse, ici simulée par >ecoute.appel=)
+« Le Bleu, ça va ? » -> le Bleu, ca_va -> « Tranquille. Je tourne, je calcule, je vanne. La routine. »
+« Spykorbe, raconte une blague » -> Spykorbe, blague -> référence comique 2000 (Bienvenue chez les Ch'tis, 2008)
+« Hé le Bleu, une référence musique des années 90 » -> le Bleu, musique 90 (IAM, 1997)
+« Muse, quel temps fait-il demain ? » -> Muse (la carte se tait)
+« Il fait beau aujourd'hui » -> personne
+« Bleu, combien de neurones ? » -> neurones, mesure réelle (100 actifs)
+« Spykorbe, qui es-tu ? » -> qui, registre soutenu
+« Le Bleu » -> « Ouais ? Je t'écoute. »
+Faux positif connu : « Le bleu du ciel est joli » -> pris pour un appel (phrase du répertoire).
+Le nom va à l'aiguilleur : humeur « curieux » 0,47-0,53 juste après l'appel (0,34 avant), et à bleu.etat (dernier_nomme).
+Les poids du JEPA ne changent pas de forme (26 entrées) : son état appris en flash serait perdu ; il voit la conversation par ses 4 traces.
+Hors ligne (écoute DTW locale) : formes « le bleu », « spykorbe », « muse » ajoutées, à enrôler à la voix (>ecoute.apprends=).
+
+== 4. Le LLM peut-il apprendre à parler sur la carte ? (PC, même code C que la carte, outils/experts/apprend_carte.c)
+Transformer figé (Q8) ; appris après lui : biais de sortie, correction de rang R, lignes Engram. Gradients vérifiés par
+différences finies (écart < 0,1 %), parité avec le moteur 3,8e-6. 274 phrases à nous, 1/4 jamais apprises (test).
+rec8 b.01 lr.01 E.1 pas4 rappels2 | jamais vues 7.47 -> 6.76 | recits 4.63 -> 4.84 | apprises 6.18 | avant lecon 7.32 7.02 6.93 6.68 | lignes 512
+rec4 b.01 lr.01 E.1 pas4 rappels2 | jamais vues 7.47 -> 6.94 | recits 4.63 -> 4.88 | apprises 6.37 | avant lecon 7.35 7.10 7.07 6.94 | lignes 512
+rec8 b.003 lr.003 E.03 pas4 rappels2 | jamais vues 7.47 -> 7.27 | recits 4.63 -> 4.67 | apprises 6.92 | avant lecon 7.40 7.28 7.28 7.10 | lignes 512
+Bits par jeton : jamais vues 7,47 -> 6,4-6,8 (il apprend nos mots), récits d'enfants 4,63 -> 4,7-5,2 (oubli, réduit en
+rejouant des récits). Mais ce qu'il dit reste du charabia d'histoires d'enfants, avant comme après :
+   En 1985, et le camion. Elle avait un grand chapeaux de la forêt. Un jour, elle décida de l'herbe.
+   La musique zoo. Il était tellement excité de la maison-mère et d'essayer. Elle a vu un grandstérieux, mais elle était très heureux.
+   Toi, tu 1te. Il a dit,  Qu'est-ce que je peux pas de la concret. Je vais t'aide à la pe.
+RÉSULTAT NÉGATIF : pas mis sur la carte. 327 k paramètres et ~12 k jetons de leçons ne suffisent pas pour parler.
+Muse comme professeur : ses conditions interdisent de la distiller (« Distill, or attempt to distill, Muse » ; muse.ai/terms,
+version UE du 1/12/2026 aussi). Les leçons possibles : tes phrases et nos fichiers, pas les réponses de Muse.

@@ -65,6 +65,7 @@ typedef struct {
     unsigned owner;     /* muse_voice_owner() then */
     uint32_t drops;     /* muse_voice_clip_drops() then */
     int64_t asked_us;
+    size_t cap;   /* SpykOrbe : place obtenue pour le MP3 */
     char path[SOUND_PATH_MAX + 1];
     char request_id[];
 } job_t;
@@ -277,7 +278,7 @@ static void get_range(const job_t *job, const char *url, size_t off, uint8_t *bu
     if (id && !out->complete) noise_ctrl_req_cancel(id);
 }
 
-/* Reads the file into mp3 (SOUND_MAX_BYTES) range by range, each on the session that asked. The first range's
+/* Reads the file into mp3 (job->cap bytes) range by range, each on the session that asked. The first range's
  * Content-Range gives the file's size, which every later range must name, and its ETag, when it had one, which every
  * later reply must name too; without Content-Range, a full buffer reads one byte past it. */
 static bool download(const job_t *job, const char *url, uint8_t *mp3, size_t *len_out, outcome_t *o)
@@ -292,7 +293,7 @@ static bool download(const job_t *job, const char *url, uint8_t *mp3, size_t *le
         if (!session_current(job)) {
             return fail(o, "session_changed", MSG_STALE);
         }
-        size_t room = SOUND_MAX_BYTES - len;
+        size_t room = job->cap - len;
         size_t want = !room ? 1 : chunk < room ? chunk : room;
         reply_t r;
         get_range(job, url, len, room ? mp3 + len : &probe, want, deadline, &r);
@@ -347,6 +348,9 @@ static bool download(const job_t *job, const char *url, uint8_t *mp3, size_t *le
             total = r.total;
             if (total > SOUND_MAX_BYTES) {
                 return fail(o, "too_large", MSG_TOO_LARGE);
+            }
+            if (total > job->cap) {
+                return fail(o, "out_of_memory", "the gadget has room for a %u KB MP3 just now", (unsigned)(job->cap / 1024));
             }
             if (r.len != (total - len < want ? total - len : want) || !r.len || r.end != len + r.len - 1) {
                 return fail(o, "download_failed", MSG_OTHER_PART);
@@ -438,6 +442,88 @@ static void avatar_back(bool aside)
 #endif
 }
 
+/* SpykOrbe 24/12 (tickets 13 et 14) : le son réservait 960 Kio de PSRAM quelle que soit sa durée, plus que ce qui reste
+ * avec Muse connectée. La durée est lue dans les en-têtes MP3 et la réserve lui est proportionnée ; s'il manque encore de
+ * la place, le son est coupé, et Muse le sait (truncated). */
+extern void bleu_llm_cede(void);   /* llm/bleu_llm.c */
+static size_t mp3_trame(const uint8_t *p, unsigned *ech, unsigned *hz)   /* octets de la trame, 0 : pas un en-tête Layer III */
+{
+    static const uint16_t K1[16] = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0};
+    static const uint16_t K2[16] = {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0};
+    static const uint16_t H[3] = {44100, 48000, 32000};
+    unsigned v = (p[1] >> 3) & 3, r = (p[2] >> 2) & 3;
+    if (p[0] != 0xFF || (p[1] & 0xE0) != 0xE0 || v == 1 || ((p[1] >> 1) & 3) != 1 || r == 3) return 0;
+    unsigned k = (v == 3 ? K1 : K2)[p[2] >> 4];
+    *hz = H[r] >> (v == 3 ? 0 : v == 2 ? 1 : 2);
+    *ech = v == 3 ? 1152 : 576;
+    return k ? *ech / 8 * k * 1000 / *hz + ((p[2] >> 1) & 1) : 0;
+}
+/* Échantillons à 16 kHz, ou SOUND_RATE * SOUND_MAX_S si les en-têtes ne se lisent pas ou si le son est plus long. */
+static size_t mp3_duree(const uint8_t *p, size_t len)
+{
+    const size_t max = (size_t)SOUND_RATE * SOUND_MAX_S;
+    uint64_t us = 0;
+    size_t i = 0;
+    if (len > 10 && !memcmp(p, "ID3", 3)) i = 10 + ((size_t)(p[6] & 127) << 21 | (size_t)(p[7] & 127) << 14 | (size_t)(p[8] & 127) << 7 | (p[9] & 127));
+    while (i + 4 <= len) {
+        unsigned e, h, e2, h2;
+        size_t n = mp3_trame(p + i, &e, &h);
+        if (!n || (i + n + 4 <= len && !mp3_trame(p + i + n, &e2, &h2))) { i++; continue; }
+        us += (uint64_t)e * 1000000 / h;
+        i += n;
+    }
+    size_t f = (size_t)(us * SOUND_RATE / 1000000);
+    return !f || f + SOUND_RATE / 4 > max ? max : f + SOUND_RATE / 4;
+}
+static size_t place_pcm(const uint8_t *mp3, size_t len)
+{
+    size_t f = mp3_duree(mp3, len), libre = heap_caps_get_free_size(MALLOC_CAP_SPIRAM), bloc = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+    size_t reste = libre > 2 * SOUND_DECODE_WORKSPACE ? libre - 2 * SOUND_DECODE_WORKSPACE : 0;   /* décodeur, puis le reste de la carte */
+    if (reste > bloc) reste = bloc;
+    reste = reste / sizeof(int16_t) & ~(size_t)15;
+    return reste < SOUND_RATE ? 0 : f < reste ? f : reste;
+}
+static uint8_t *place_mp3(size_t *cap)
+{
+    uint8_t *m = NULL;
+    for (*cap = SOUND_MAX_BYTES; *cap >= 64 * 1024 && !(m = heap_caps_malloc(*cap, MALLOC_CAP_SPIRAM)); *cap /= 2) { }
+    return m;
+}
+/* >son.banc=LIBRE_KO : le MP3 d'essai embarqué, répété, avec une PSRAM lestée ; rien n'est joué. */
+bool sound_play_banc(const char *line)
+{
+    if (strncmp(line, "son.banc", 8)) return false;
+    extern const uint8_t d[] asm("_binary_test_reply_mp3_start"), f[] asm("_binary_test_reply_mp3_end");
+    size_t libre = line[8] == '=' ? (size_t)atoi(line + 9) * 1024 : 0, n = (size_t)(f - d), cap = 0;
+    bleu_llm_cede();
+    void *lest[8] = {0};
+    for (int i = 0; libre && i < 8; i++) {
+        size_t a = heap_caps_get_free_size(MALLOC_CAP_SPIRAM), g = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+        if (a <= libre + 1024) break;
+        lest[i] = heap_caps_malloc(a - libre < g ? a - libre : g, MALLOC_CAP_SPIRAM);
+    }
+    unsigned av = (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
+    int16_t *ancien = heap_caps_malloc((size_t)SOUND_RATE * SOUND_MAX_S * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+    bool avant = ancien != NULL;
+    free(ancien);
+    uint8_t *m = place_mp3(&cap);
+    size_t len = 0, pf = 0, fr = 0;
+    int16_t *pcm = NULL;
+    bool coupe = false;
+    if (m) {
+        while (len + n <= cap && len + n <= 130 * 1024) { memcpy(m + len, d, n); len += n; }
+        uint8_t *r = len ? heap_caps_realloc(m, len, MALLOC_CAP_SPIRAM) : NULL;
+        if (r) m = r;
+        if ((pf = place_pcm(m, len))) fr = muse_chat_mp3_decode(m, len, pf, &pcm, &coupe, esp_timer_get_time() + SOUND_ANSWER_US);
+    }
+    printf("@son banc psram_libre_kb=%u ancienne_reserve_960k=%s mp3_max_kb=%u mp3=%u octets prevu_ms=%u reserve_kb=%u decode_ms=%u coupe=%d pcm=%s\n", av, avant ? "ok" : "refusee", (unsigned)(cap / 1024),
+           (unsigned)len, (unsigned)(m && len ? mp3_duree(m, len) / 16 : 0), (unsigned)(pf * 2 / 1024), (unsigned)(fr / 16), coupe, pcm ? "ok" : "refuse");
+    free(pcm);
+    free(m);
+    for (int i = 0; i < 8; i++) free(lest[i]);
+    return true;
+}
+
 static void run(job_t *job)
 {
     int64_t t0 = esp_timer_get_time();
@@ -446,8 +532,9 @@ static void run(job_t *job)
     bool truncated = false;
     int16_t *pcm = NULL;
     bool aside = false;
+    bleu_llm_cede();
     avatar_aside(&aside, SOUND_MAX_BYTES);
-    uint8_t *mp3 = heap_caps_malloc(SOUND_MAX_BYTES, MALLOC_CAP_SPIRAM);
+    uint8_t *mp3 = place_mp3(&job->cap);
     char *url = vm_file_request_path(job->path);
     bool ok = mp3 && url ? download(job, url, mp3, &len, &o)
                          : fail(&o, "out_of_memory", "the gadget couldn't allocate the download");
@@ -456,16 +543,16 @@ static void run(job_t *job)
     if (ok && !len) {
         ok = fail(&o, "empty", "the file is empty");
     }
-    if (ok && len < SOUND_MAX_BYTES) {
+    if (ok && len < job->cap) {
         uint8_t *fit = heap_caps_realloc(mp3, len, MALLOC_CAP_SPIRAM);   /* its PSRAM back while it decodes */
         if (fit) {
             mp3 = fit;
         }
     }
     if (ok) {
-        avatar_aside(&aside, (size_t)SOUND_RATE * SOUND_MAX_S * sizeof(int16_t) + SOUND_DECODE_WORKSPACE);
-        frames = muse_chat_mp3_decode(mp3, len, (size_t)SOUND_RATE * SOUND_MAX_S, &pcm, &truncated,
-                                      job->asked_us + SOUND_ANSWER_US);
+        avatar_aside(&aside, mp3_duree(mp3, len) * sizeof(int16_t) + SOUND_DECODE_WORKSPACE);
+        size_t place = place_pcm(mp3, len);
+        frames = place ? muse_chat_mp3_decode(mp3, len, place, &pcm, &truncated, job->asked_us + SOUND_ANSWER_US) : 0;
         if (pcm && truncated && esp_timer_get_time() >= job->asked_us + SOUND_ANSWER_US) {
             ok = fail(&o, "timed_out", "the sound took too long to get ready: nothing was played");
         } else if (!pcm) {

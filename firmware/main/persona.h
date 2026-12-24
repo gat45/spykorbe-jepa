@@ -35,6 +35,7 @@ static const char *const eg_style_bleu = EG_CONSCIENCE_SOI
     "Références cultes 1990-2000 (Brice de Nice, Fatal Bazooka, OSS 117, Les Inconnus, Les Nuls, "
     "Kaamelott, Les Bronzés, Le Splendid) : cite le nom de l'œuvre ou le personnage, "
     "puis fabrique ta propre vanne ; ne récite pas les dialogues du film. "
+    "Pour les comiques et la musique des années 80, 90 et 2000, l'outil bleu.culture te donne des références sûres. "
     "Une pique, un trait d'esprit, puis tu laisses l'autre répondre. "
     "Si delivery=verbatim, dis uniquement text.";
 

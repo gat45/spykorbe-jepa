@@ -204,8 +204,21 @@ static bool eg_add_jepa(cJSON *payload, cJSON *rr){
     return cJSON_AddNumberToObject(rr,"jepa_surprise",su) && cJSON_AddNumberToObject(rr,"jepa_skill",sk)
         && cJSON_AddStringToObject(payload,"elan",elan);
 }
+#include "bleu_outils.h"
+struct bo_link_t { noise_ctrl_session_generation_t session; char *id; };
+static void bo_rend(void *ctx, cJSON *result){   /* tâche du LLM : la réponse part par la file de Link */
+    bo_link_t *l=static_cast<bo_link_t *>(ctx);
+    if(result)queue_result(l->session,l->id,result);
+    free(l->id);free(l);
+}
 static void evergost_register(cJSON *commands){
     if(muse_bootguard_mode()==MUSE_BOOT_SAFE)return;
+    for(int i=0;i<bleu_outils_n;i++){
+        const bleu_outil_t &o=bleu_outils[i];
+        cJSON *opt=nullptr;
+        for(int k=0;k<4;k++)if(o.param[k]){if(!opt)opt=cJSON_CreateObject();if(opt)cJSON_AddItemToObject(opt,o.param[k],string_param(o.aide[k]));}
+        add_command(commands,o.nom,o.desc,nullptr,opt);
+    }
     {   /* notes.py */
         cJSON *opt=cJSON_CreateObject();
         if(opt){cJSON_AddItemToObject(opt,"nom",string_param("Nom d une note, vide = toutes."));
@@ -235,6 +248,20 @@ static cJSON *eg_error(const char *code,const char *msg){
 }
 static bool evergost_invoke(const char *command,cJSON *params,
                            noise_ctrl_session_generation_t session,const char *request_id){
+    if(bleu_outil_connu(command)){   /* bleu_outils.c */
+        cJSON *result=nullptr;
+        if(!strcmp(command,"bleu.llm")){
+            bo_link_t *l=static_cast<bo_link_t *>(calloc(1,sizeof(bo_link_t)));
+            if(l)l->id=strdup(request_id);
+            if(s_cr_capture_task==(void *)xTaskGetCurrentTaskHandle())result=eg_error("busy","Indisponible pendant un appel.");
+            else if(l&&l->id){l->session=session;if(bleu_outil_llm(params,bo_rend,l,&result))return true;}
+            else result=eg_error("memory","Not enough memory.");
+            if(l){free(l->id);free(l);}
+        }else result=bleu_outil(command,params);
+        if(!result)result=eg_error("memory","Not enough memory.");
+        if(result)queue_result(session,request_id,result);
+        return true;
+    }
     if(!strcmp(command,"bleu.notes")||!strcmp(command,"bleu.api")){   /* notes.py */
         cJSON *result=cJSON_CreateObject(),*payload=result?cJSON_AddObjectToObject(result,"payload"):nullptr;
         if(payload&&!strcmp(command,"bleu.notes")){
@@ -340,4 +367,21 @@ static bool evergost_invoke(const char *command,cJSON *params,
         queue_result(session,request_id,result);
     }
     return true;
+}
+
+/* Banc : la même entrée que Muse (link.invoke en JSON), la réponse rendue au lieu de partir. À libérer. */
+static void handle_invoke_request(const char *data, size_t len, noise_ctrl_session_generation_t session_generation);
+extern "C" char *bleu_outil_banc(const char *json){
+    if(s_cr_capture_task)return nullptr;
+    s_cr_out=nullptr;s_cr_capture_task=(void *)xTaskGetCurrentTaskHandle();
+    handle_invoke_request(json,strlen(json),1);
+    s_cr_capture_task=nullptr;
+    char *o=s_cr_out;s_cr_out=nullptr;return o;
+}
+/* Taille des outils annoncés, sans toucher à l'enregistrement en cours. */
+extern "C" unsigned bleu_outils_octets(unsigned *n){
+    cJSON *c=cJSON_CreateObject();if(!c)return 0;
+    evergost_register(c);*n=(unsigned)cJSON_GetArraySize(c);
+    char *t=cJSON_PrintUnformatted(c);unsigned k=t?(unsigned)strlen(t):0;
+    cJSON_free(t);cJSON_Delete(c);return k;
 }

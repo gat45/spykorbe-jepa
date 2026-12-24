@@ -451,8 +451,7 @@ extern void bleu_registre_regle(int reg);
 extern const char *bleu_phrase_libre(unsigned reg);         /* bleu.c : une phrase du répertoire */
 extern void bleu_muse_par(const char *qui);
 
-extern bool bleu_llm_raconte(int reg);   /* llm/bleu_llm.c */
-static int s_conte;
+#include "bleu_culture.h"
 static bool s_relais, s_laisse;   /* Muse peut prendre la suite ; la carte n'est pas sûre et la lui laisse */
 #define MARGE_SURE 1.10f   /* voix réelle, 24/12 : 25 justes, 2 fausses, 17 laissées à Muse sur 44 (sans marge : 30, 9, 5) */
 static void comprendre(const int16_t *pcm, size_t n)
@@ -483,8 +482,9 @@ static void comprendre(const int16_t *pcm, size_t n)
         else if (!strcmp(ec_nom[c], "muse_off")) { bleu_muse_par("écoute locale"); bleu_muse_change(false); }
         const char *v0 = ec_rep[c][reg - 1][0], *v1 = ec_rep[c][reg - 1][1];
         dire = v1 && (esp_random() & 1) ? v1 : v0;
-        bool conte = !strcmp(ec_nom[c], "parle");   /* « Ok, je te raconte un truc », puis le petit LLM */
-        s_conte = conte ? reg : 0;
+        bool parle = !strcmp(ec_nom[c], "parle"), blague = !strcmp(ec_nom[c], "blague") && (esp_random() & 1);
+        bleu_ref_t r;
+        if ((parle || blague) && bleu_culture((unsigned)reg, blague ? 0 : -1, -1, NULL, true, t, sizeof t, &r)) dire = t;
         if (ec_mesure[c] && strstr(dire, "%s")) { bleu_mesure_de(ec_mesure[c], m, sizeof m); snprintf(t, sizeof t, dire, m); dire = t; }
     }
     ESP_LOGI(TAG, "entendu %u ms : %s (DTW %.2f / 2e %.2f, seuil %.2f, plus proche %s), %u ms de calcul -> « %s »", (unsigned)(n / 16),
@@ -492,8 +492,6 @@ static void comprendre(const int16_t *pcm, size_t n)
     if (!strcmp(c >= 0 && c < EC_N ? ec_nom[c] : "", "tais_toi") && ok) bleu_taire();
     vTaskDelay(pdMS_TO_TICKS(150));
     (void)dire_reg((unsigned)reg, dire);
-    if (ok && s_conte && !bleu_llm_raconte(s_conte)) ESP_LOGW(TAG, "LLM occupé");
-    s_conte = 0;
 }
 /* Muse + voix locale, rien d'appris encore : l'appui court fait parler le Bleu. */
 void bleu_duo_parle(void)
@@ -537,7 +535,86 @@ static void simple(const char *t, char *o, size_t cap)   /* minuscules sans acce
     while (k && o[k - 1] == ' ') k--;
     o[k] = 0;
 }
-void bleu_prof_texte(const char *t) { if (t) simple(t, s_prof, sizeof s_prof); else s_prof[0] = 0; }
+/* 24/12 — Appeler par le nom, en discutant : « Muse… », « le Bleu… », « Spykorbe… ». Avec Muse connectée, sa transcription
+ * arrive ici : si la phrase commence par le Bleu ou Spykorbe, la carte prend le registre nommé et répond elle-même au reste
+ * (demande connue, référence 80-90-2000, ou phrase du répertoire). Le nom entendu va aussi à l'aiguilleur (humeur), à la
+ * conscience (événement extérieur) et à bleu.etat, pour Muse. Les poids du JEPA ne changent pas de forme : son état appris
+ * en flash resterait illisible. */
+static const struct { const char *n; int8_t q; } NOMS[] = {{"le bleu", 1}, {"bleu", 1}, {"spykorbe", 2}, {"spikorbe", 2}, {"spycorbe", 2}, {"spy corbe", 2}, {"spyk orbe", 2},
+    {"spike orbe", 2}, {"spik orbe", 2}, {"spi corbe", 2}, {"spykeorbe", 2}, {"muse", 0}};
+static atomic_int s_qui = -1; static volatile int64_t s_qui_us;
+static char s_prof_reste[96];
+/* s : phrase simplifiée. Rend 0 Muse, 1 le Bleu, 2 Spykorbe, -1 personne ; *reste : ce qui suit le nom. Le nom doit venir
+ * dans les trois premiers mots. */
+static int nomme(const char *s, const char **reste)
+{
+    const char *p = s;
+    for (int mot = 0; mot < 3 && *p; mot++) {
+        for (size_t i = 0; i < sizeof NOMS / sizeof *NOMS; i++) {
+            size_t l = strlen(NOMS[i].n);
+            if (!strncmp(p, NOMS[i].n, l) && (!p[l] || p[l] == ' ')) { *reste = p[l] ? p + l + 1 : p + l; return NOMS[i].q; }
+        }
+        const char *e = strchr(p, ' '); if (!e) break; p = e + 1;
+    }
+    return -1;
+}
+int bleu_interlocuteur(int *age_s) { int q = atomic_load(&s_qui); if (age_s) *age_s = q < 0 ? -1 : (int)((esp_timer_get_time() - s_qui_us) / 1000000); return q; }
+/* La demande connue la plus proche du texte, par les mots en commun (Jaccard ≥ 0,5), ou -1. */
+static int demande_texte(const char *s)
+{
+    static char f[96]; int best = -1; float bs = .5f;
+    for (int i = 0; i < EC_NF; i++) {
+        if (ec_formes[i].c >= EC_N) continue;
+        simple(ec_formes[i].t, f, sizeof f);
+        int na = 0, nb = 0, co = 0;
+        for (const char *a = s; *a; ) { const char *ae = strchr(a, ' '); size_t la = ae ? (size_t)(ae - a) : strlen(a); na++;
+            for (const char *b = f; *b; ) { const char *be = strchr(b, ' '); size_t lb = be ? (size_t)(be - b) : strlen(b);
+                if (la == lb && !strncmp(a, b, la)) { co++; break; } b = be ? be + 1 : b + lb; }
+            a = ae ? ae + 1 : a + la; }
+        for (const char *b = f; *b; ) { const char *be = strchr(b, ' '); nb++; b = be ? be + 1 : b + strlen(b); }
+        float j = na + nb - co ? (float)co / (na + nb - co) : 0;
+        if (j > bs || (j == bs && best < 0)) { bs = j; best = ec_formes[i].c; }
+    }
+    return best;
+}
+static struct { char reste[96]; int q; } s_appel;
+static void appel_tache(void *a)   /* pile interne : le registre s'écrit en NVS */
+{
+    (void)a;
+    static char t[300], m[120];
+    int reg = s_appel.q, c = s_appel.reste[0] ? demande_texte(s_appel.reste) : -1;
+    const char *dire = NULL, *s = s_appel.reste;
+    bleu_registre_regle(reg);
+    int genre = strstr(s, "musique") || strstr(s, "chanson") || strstr(s, "chante") ? 1 : strstr(s, "comique") || strstr(s, "humour") || strstr(s, "film") || strstr(s, "sketch") ? 0 : -1;
+    int dec = strstr(s, "80") || strstr(s, "quatre vingt ") ? 80 : strstr(s, "90") || strstr(s, "quatre vingt dix") ? 90 : strstr(s, "2000") || strstr(s, "deux mille") ? 0 : -1;
+    bleu_ref_t r;
+    if ((genre >= 0 || dec >= 0 || strstr(s, "reference") || strstr(s, "annees")) && bleu_culture((unsigned)reg, genre, dec, NULL, true, t, sizeof t, &r)) dire = t;
+    else if (c >= 0) {
+        if (!strcmp(ec_nom[c], "muse_off")) { bleu_muse_par("appel par le nom"); bleu_muse_change(false); }
+        const char *v0 = ec_rep[c][reg - 1][0], *v1 = ec_rep[c][reg - 1][1];
+        dire = v1 && (esp_random() & 1) ? v1 : v0;
+        if ((!strcmp(ec_nom[c], "parle") || !strcmp(ec_nom[c], "blague")) && bleu_culture((unsigned)reg, !strcmp(ec_nom[c], "blague") ? 0 : -1, -1, NULL, true, t, sizeof t, &r)) dire = t;
+        else if (ec_mesure[c] && strstr(dire, "%s")) { bleu_mesure_de(ec_mesure[c], m, sizeof m); snprintf(t, sizeof t, dire, m); dire = t; }
+    } else dire = s[0] ? bleu_phrase_libre((unsigned)reg) : reg == 2 ? "Oui ? Je vous écoute." : "Ouais ? Je t'écoute.";
+    ESP_LOGI(TAG, "appelé par le nom : %s, reste « %s » -> %s -> « %s »", reg == 2 ? "Spykorbe" : "le Bleu", s, c >= 0 ? ec_nom[c] : "-", dire);
+    if (c >= 0 && !strcmp(ec_nom[c], "tais_toi")) bleu_taire();
+    else (void)dire_reg((unsigned)reg, dire);
+    vTaskDelete(NULL);
+}
+/* Rend vrai si la phrase nommait le Bleu ou Spykorbe (la carte répond). Appelable de n'importe quelle tâche. */
+bool bleu_appel_texte(const char *simplifie)
+{
+    const char *reste = "";
+    int q = nomme(simplifie, &reste);
+    if (q < 0) return false;
+    atomic_store(&s_qui, q); s_qui_us = esp_timer_get_time();
+    extern void conscience_external(void); conscience_external();
+    strlcpy(s_prof_reste, reste, sizeof s_prof_reste);
+    if (q == 0) { ESP_LOGI(TAG, "appelé par le nom : Muse"); return false; }
+    strlcpy(s_appel.reste, reste, sizeof s_appel.reste); s_appel.q = q;
+    return xTaskCreatePinnedToCore(appel_tache, "appel", 6144, NULL, 3, NULL, 0) == pdPASS;
+}
+void bleu_prof_texte(const char *t) { s_prof_reste[0] = 0; if (t) { simple(t, s_prof, sizeof s_prof); (void)bleu_appel_texte(s_prof); } else s_prof[0] = 0; }
 static int s_prof_c;
 static void prof_tache(void *a)
 {
@@ -561,7 +638,7 @@ void bleu_prof(const int16_t *pcm, size_t n)
     static char x[96];
     if (!pcm || !s_prof[0] || s_essai_ok) return;
     s_pr.vus++; s_prof_c = -1;
-    for (int i = 0; i < EC_NF && s_prof_c < 0; i++) if (ec_formes[i].c < EC_N) { simple(ec_formes[i].t, x, sizeof x); if (!strcmp(x, s_prof)) s_prof_c = ec_formes[i].c; }
+    for (int i = 0; i < EC_NF && s_prof_c < 0; i++) if (ec_formes[i].c < EC_N) { simple(ec_formes[i].t, x, sizeof x); if (!strcmp(x, s_prof) || (s_prof_reste[0] && !strcmp(x, s_prof_reste))) s_prof_c = ec_formes[i].c; }
     s_prof[0] = 0;
     if (s_prof_c < 0 || n > 16000 * 8) { ESP_LOGI(TAG, "Muse professeur : pas une demande connue, rien gardé"); return; }
     if (!s_g || (!s_c.fini && !(s_c.fini = xSemaphoreCreateBinary()))) return;
@@ -624,6 +701,14 @@ static void essai(void *a)
     vTaskDelete(NULL);
 }
 
+/* bleu_outils.c */
+void bleu_ecoute_info(char *dem, size_t cap, unsigned *ex, unsigned *entendues, unsigned *comprises, const char **derniere, unsigned *de_muse)
+{
+    size_t k = 0; dem[0] = 0;
+    for (int c = 0; c < EC_N && k + 24 < cap; c++) { int m = 0; for (unsigned i = 0; i < s_ng; i++) m += s_g[i].c == c; if (m) k += snprintf(dem + k, cap - k, "%s%s:%d", k ? ", " : "", ec_nom[c], m); }
+    *ex = s_ng; *entendues = s_d.n; *comprises = s_d.compris; *de_muse = s_pr.appris;
+    *derniere = s_d.n && s_d.dernier >= 0 && s_d.dernier <= EC_N ? ec_nom[s_d.dernier] : "aucune";
+}
 bool bleu_ecoute_console(const char *line)
 {
     if (!strcmp(line, "ecoute")) {
@@ -667,6 +752,11 @@ bool bleu_ecoute_console(const char *line)
         bool ok = bleu_synth_muet(line + 15, &q, &k) && q;
         if (ok) { if (s_inj) heap_caps_free(s_inj); s_inj_n = k; s_inj = q; }
         printf("@ecoute.injecte %s, %u ms\n", ok ? "prêt" : "refus", k / 16); return true;
+    }
+    if (!strncmp(line, "ecoute.appel=", 13)) {   /* essai : comme si Muse avait transcrit cette phrase */
+        static char x[96]; simple(line + 13, x, sizeof x);
+        int age; bool rep = bleu_appel_texte(x); int q = bleu_interlocuteur(&age);
+        printf("@ecoute.appel « %s » -> %s%s\n", x, q == 1 ? "le Bleu" : q == 2 ? "Spykorbe" : q == 0 && age == 0 ? "Muse" : "personne", rep ? ", la carte répond" : ""); return true;
     }
     if (!strncmp(line, "ecoute.prof=", 12)) {   /* essai : comme si Muse avait transcrit ainsi le son de >ecoute.injecte */
         unsigned av = s_pr.appris;
