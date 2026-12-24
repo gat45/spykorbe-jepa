@@ -95,6 +95,9 @@ Dossier [`photos/`](photos/) :
 
 ![Modulaire genesis](photos/assets/genesis-modular.svg)
 
+## Structure
+Arborescence complète des 2 684 fichiers suivis : [`ARBORESCENCE.md`](ARBORESCENCE.md).
+
 ## Rapports
 - `reports/RAPPORT-SESSION-2026-12-23.md`, `reports/PLAN-2026-12-23.md`,
   `reports/CROISEMENT-JEPA-2026-12-23.md`, `reports/audit-approfondi-2026-12-23.md`,
