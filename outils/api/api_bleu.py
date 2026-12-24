@@ -49,6 +49,8 @@ MAX_TOOL_BODY = 4096
 MAX_CHAT_BODY = 65536
 OUTIL_TIMEOUT = 4.0
 READ_ONLY = {"bleu_status", "bleu_etat", "jepa", "poids", "latent", "liens", "ecoute", "notes_cherche"}
+DEFAULT_LLM_URL = "http://192.168.1.116:1337/v1"   # serveur OpenAI-compatible du réseau local (Ollama/llama.cpp/OmniRoute...)
+_MODELES = {}
 
 
 def _tool(name, description, properties=None, required=None):
@@ -412,8 +414,31 @@ def _post_json(url, payload, key=None, timeout=120):
         raise RuntimeError(f"LLM injoignable : {e.reason}")
 
 
+def _modele_auto(llm_url, llm_key):
+    """Si --llm-model est vide : lit le premier modèle de GET {llm_url}/models (mis en cache)."""
+    url = llm_url.rstrip("/")
+    if url in _MODELES:
+        return _MODELES[url]
+    model = "bleu-local"
+    try:
+        req = urllib.request.Request(url + "/models")
+        if llm_key:
+            req.add_header("Authorization", "Bearer " + llm_key)
+        with urllib.request.urlopen(req, timeout=8) as r:
+            data = (json.loads(r.read().decode("utf-8")) or {}).get("data") or []
+        if data and isinstance(data[0], dict) and data[0].get("id"):
+            model = str(data[0]["id"])
+        elif data and isinstance(data[0], str):
+            model = data[0]
+    except Exception:
+        pass
+    _MODELES[url] = model
+    return model
+
+
 def _llm_call(llm_url, llm_model, llm_key, messages, tools, temperature=None, timeout=120):
-    body = {"model": llm_model, "messages": messages, "tools": tools, "tool_choice": "auto", "stream": False}
+    modele = llm_model or _modele_auto(llm_url, llm_key)
+    body = {"model": modele, "messages": messages, "tools": tools, "tool_choice": "auto", "stream": False}
     if temperature is not None:
         body["temperature"] = temperature
     return _post_json(llm_url.rstrip("/") + "/chat/completions", body, llm_key, timeout)
@@ -542,11 +567,11 @@ def make_handler(board, key, git_repo, llm=None):
                     if req.get("stream"):
                         raise ValueError("stream=true non supporté : utiliser stream=false")
                     content, journal = run_chat(board, git_repo, req.get("messages"),
-                                                llm.get("url"), llm.get("model") or req.get("model") or "bleu-local",
+                                                llm.get("url"), llm.get("model") or req.get("model") or "",
                                                 llm.get("key"), voice=bool(llm.get("voice")),
                                                 max_tours=int(llm.get("max_tours") or 6), temperature=req.get("temperature"))
                     self._send(200, {"id": f"chatcmpl-{int(time.time() * 1000)}", "object": "chat.completion",
-                                     "created": int(time.time()), "model": req.get("model") or llm.get("model") or "bleu-local",
+                                     "created": int(time.time()), "model": req.get("model") or llm.get("model") or "auto",
                                      "choices": [{"index": 0, "message": {"role": "assistant", "content": content},
                                                   "finish_reason": "stop"}],
                                      "bleu": {"outils": journal}})
@@ -566,13 +591,17 @@ def main(argv=None):
     a.add_argument("--lan", action="store_true", help="écouter le réseau local (téléphone)")
     a.add_argument("--listen-port", type=int, default=8765)
     a.add_argument("--git", type=Path, help="dépôt git local où git_note peut commiter (sans push)")
-    a.add_argument("--llm-url", default=os.environ.get("BLEU_LLM_URL", ""),
-                   help="base OpenAI-compatible du LLM local (ex. http://127.0.0.1:11434/v1)")
-    a.add_argument("--llm-model", default=os.environ.get("BLEU_LLM_MODEL", "bleu-local"))
-    a.add_argument("--llm-key", default=os.environ.get("BLEU_LLM_KEY", ""))
+    a.add_argument("--llm-url", default=os.environ.get("BLEU_LLM_URL", DEFAULT_LLM_URL),
+                   help=f"base OpenAI-compatible du LLM local (défaut : {DEFAULT_LLM_URL} ; env BLEU_LLM_URL)")
+    a.add_argument("--sans-llm", action="store_true", help="désactiver la passerelle LLM (outils seuls)")
+    a.add_argument("--llm-model", default=os.environ.get("BLEU_LLM_MODEL", ""),
+                   help="nom du modèle ; vide = premier modèle de GET {llm-url}/models")
+    a.add_argument("--llm-key", default=os.environ.get("BLEU_LLM_KEY", ""), help="clé Bearer du serveur LLM (env BLEU_LLM_KEY)")
     a.add_argument("--voice", action="store_true", help="faire dire la réponse finale par la voix locale de la carte")
     a.add_argument("--max-tours", type=int, default=6)
     x = a.parse_args(argv)
+    if x.sans_llm:
+        x.llm_url = ""
     key = os.environ.get("BLEU_API_KEY", "")
     if len(key) < 24:
         raise SystemExit("BLEU_API_KEY : au moins 24 caractères")

@@ -495,5 +495,26 @@
   "definition": "Confronter ses principes généraux à des cas particuliers et ajuster les deux en va-et-vient.",
   "exemple": "Un principe de justice corrigé par un cas limite, puis re-testé sur d'autres cas.",
   "usage": "Présenter une règle, la tester sur un contre-exemple, puis ajuster."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Partage de poids (weight tying)",
+  "definition": "Utiliser la même matrice de poids pour plusieurs rôles : entrée des neurones et lecture des sorties, reconnaissance et production. Un coefficient W[i,j] règle à la fois l'entrée du neurone i et ce que le neurone i signale en sortie.",
+  "exemple": "Dans un banc à 4096 poids, la lecture française utilise les mêmes colonnes de W que l'entrée : 35,5 % de bonnes lettres contre 38,0 % en lecture libre, pour un seul jeu de poids.",
+  "usage": "Partager les poids quand on veut qu'une correction apprise en écoutant améliore aussi la parole et la prédiction ; entraîner lié, pas imposer la symétrie après coup."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Cohérence cyclique",
+  "definition": "Principe qui exige qu'une transformation et son inverse se reconstruisent : l'état ou l'action trouvés à partir de l'effet doivent, une fois repassés par le même modèle, redonner l'effet observé.",
+  "exemple": "Retrouver le geste qui a produit un son, puis prévoir le son de ce geste et le comparer au son entendu ; l'écart sert d'erreur d'apprentissage.",
+  "usage": "Vérifier le passé et le futur avec la même matrice plutôt que d'entraîner un second modèle inverse."
+ },
+ {
+  "categorie": "raisonnement",
+  "terme": "Rang effectif",
+  "definition": "Mesure de la diversité réelle d'une représentation : (somme des valeurs propres) au carré divisée par la somme de leurs carrés. Un rang effectif de 1 signifie qu'un seul axe porte toute l'information ; 8 sur 8 signifie huit axes indépendants.",
+  "exemple": "Huit latents dont la variance est concentrée sur deux axes ont un rang effectif proche de 2 même si les huit valeurs semblent bouger.",
+  "usage": "Surveiller la variance et la covariance des axes latents ; décorréler doucement, puis vérifier par ablation que le score prédictif suit."
  }
 ]

@@ -79,6 +79,9 @@ static const savoir_carte_t SAVOIR[] = {
   {"raisonnement", "Principe de charité", "Interpréter l'argument de l'autre dans son sens le plus raisonnable et le plus solide.", "Corriger une coquille évidente plutôt que d'en faire une faute logique.", "Reformuler la thèse adverse de façon qu'elle devienne difficile à attaquer."},
   {"raisonnement", "Falsifiabilité (Popper)", "Une théorie scientifique doit exclure des observations possibles ; sinon elle n'est pas testable.", "« Demain il pleuvra ou pas » n'exclut rien.", "Demander : quelle observation nous ferait dire que la thèse est fausse ?"},
   {"raisonnement", "Équilibre réflexif", "Confronter ses principes généraux à des cas particuliers et ajuster les deux en va-et-vient.", "Un principe de justice corrigé par un cas limite, puis re-testé sur d'autres cas.", "Présenter une règle, la tester sur un contre-exemple, puis ajuster."},
+  {"raisonnement", "Partage de poids (weight tying)", "Utiliser la même matrice de poids pour plusieurs rôles : entrée des neurones et lecture des sorties, reconnaissance et production. Un coefficient W[i,j] règle à la fois l'entrée du neurone i et ce que le neurone i signale en sortie.", "Dans un banc à 4096 poids, la lecture française utilise les mêmes colonnes de W que l'entrée : 35,5 % de bonnes lettres contre 38,0 % en lecture libre, pour un seul jeu de poids.", "Partager les poids quand on veut qu'une correction apprise en écoutant améliore aussi la parole et la prédiction ; entraîner lié, pas imposer la symétrie après coup."},
+  {"raisonnement", "Cohérence cyclique", "Principe qui exige qu'une transformation et son inverse se reconstruisent : l'état ou l'action trouvés à partir de l'effet doivent, une fois repassés par le même modèle, redonner l'effet observé.", "Retrouver le geste qui a produit un son, puis prévoir le son de ce geste et le comparer au son entendu ; l'écart sert d'erreur d'apprentissage.", "Vérifier le passé et le futur avec la même matrice plutôt que d'entraîner un second modèle inverse."},
+  {"raisonnement", "Rang effectif", "Mesure de la diversité réelle d'une représentation : (somme des valeurs propres) au carré divisée par la somme de leurs carrés. Un rang effectif de 1 signifie qu'un seul axe porte toute l'information ; 8 sur 8 signifie huit axes indépendants.", "Huit latents dont la variance est concentrée sur deux axes ont un rang effectif proche de 2 même si les huit valeurs semblent bouger.", "Surveiller la variance et la covariance des axes latents ; décorréler doucement, puis vérifier par ablation que le score prédictif suit."},
 };
 #define SAVOIR_N ((int)(sizeof SAVOIR / sizeof *SAVOIR))
 
@@ -150,7 +153,7 @@ static int savoir_liste(const char *cat, char *out, size_t cap) {
 }
 static bool savoir_console(const char *line) {
     if (!strncmp(line, "savoir=", 7) || !strcmp(line, "savoir")) {
-        static char out[1400];   /* pas sur la pile de la console */
+        char out[1400];
         if (!strncmp(line, "savoir=", 7) && line[7]) {
             if (savoir_texte(line + 7, out, sizeof out)) printf("@savoir %s\n", out);
             else printf("@savoir inconnu (essayer : philosophie, eloquence, biais, paradoxe, raisonnement)\n");

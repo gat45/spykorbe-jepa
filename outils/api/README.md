@@ -1,4 +1,4 @@
-# API locale du Bleu — remplace Muse
+﻿# API locale du Bleu — remplace Muse
 
 `api_bleu.py` expose la carte (console USB) comme une API HTTP à clé. Il remplace Muse de deux façons :
 1. **Outils pour un LLM local** (comme la version Claude de l'API) : `GET /tools`, `POST /tools/<nom>`.
@@ -12,14 +12,15 @@ $env:BLEU_API_KEY = "<clé longue d'au moins 24 caractères>"
 # outils seuls (un LLM externe lit /tools et appelle /tools/<nom>)
 py -3.12 api_bleu.py --port COM7
 
-# remplace Muse : LLM local Ollama + voix de la carte
-py -3.12 api_bleu.py --port COM7 --llm-url http://127.0.0.1:11434/v1 --llm-model qwen2.5:7b --voice
+# remplace Muse : LLM du reseau local (defaut http://192.168.1.116:1337/v1) + voix de la carte
+$env:BLEU_LLM_KEY = "<cle du serveur LLM si besoin>"
+py -3.12 api_bleu.py --port COM7 --voice
 
 # même chose sur le réseau local (téléphone), et notes commitées
 py -3.12 api_bleu.py --port COM7 --lan --llm-url http://127.0.0.1:11434/v1 --llm-model qwen2.5:7b --git H:\memllm\spykorbe-orbe-s3
 ```
 
-Variables : `BLEU_API_KEY` (obligatoire, ≥ 24 caractères), `BLEU_LLM_URL`, `BLEU_LLM_MODEL`, `BLEU_LLM_KEY`.
+Variables : `BLEU_API_KEY` (obligatoire, ≥ 24 caractères), `BLEU_LLM_URL` (défaut `http://192.168.1.116:1337/v1`), `BLEU_LLM_MODEL` (vide = premier modèle de `GET /v1/models`), `BLEU_LLM_KEY`. Option `--sans-llm` pour désactiver la passerelle ; `--llm-url` et `--llm-model` pour changer de serveur.
 Écoute sur `127.0.0.1:8765` par défaut ; `--lan` écoute le réseau local. `--listen-port` change le port.
 `--voice` exige que l'API locale de la carte soit activée (`>api.on` ou outil `bleu.api`) : sinon la voix est refusée mais la réponse texte reste rendue.
 

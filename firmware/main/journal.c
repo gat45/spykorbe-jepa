@@ -119,7 +119,7 @@ static void j_flush(void)
 /* 23/12 : l'état appris du JEPA (bleu_jepa.h), deux secteurs en alternance juste avant les modèles.
  * C'est cette tâche qui écrit la flash ; le calcul se fait dans la tâche de l'Orbe (échange par copie). */
 #define JP_OFF (2 * 1024 * 1024 - 8192)
-#define JP_MAGIC 0x4a504231u   /* « JPB1 » : à changer si BleuJepaAcquis change de sens à taille égale */
+#define JP_MAGIC 0x4a504232u   /* « JPB2 » (stats incluses) : à changer si BleuJepaAcquis change de sens à taille égale */
 #define JP_EVERY_S 1800
 typedef struct { uint32_t magic, seq, size, crc; } jp_hdr_t;
 extern size_t bleu_jepa_size(void); extern void *bleu_jepa_buffer(void); extern bool bleu_jepa_ask(void);

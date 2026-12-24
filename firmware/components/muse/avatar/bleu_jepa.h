@@ -23,9 +23,15 @@
 #define BJ_X 26   /* 11 faces + 11 matériel + 4 conversation Muse */
 #define BJ_Z 8
 #define BJ_U (BJ_Z + 3)   /* latent, biais, x_j(t), x_j(t-1) */
-typedef struct {   /* ce qui survit aux redémarrages */
+typedef struct {   /* ce qui survit aux redémarrages : poids ET statistiques */
     float mu[BJ_X], var[BJ_X];
     float E[BJ_Z][BJ_X], Et[BJ_Z][BJ_X], P[BJ_Z][BJ_Z+1], H[BJ_X][BJ_U];
+    /* 25/12 : les erreurs lissées (têtes, persistance, moyenne), la variance/moyenne/covariance du latent,
+       les erreurs latentes et la surprise sont sauvées avec les poids : au redémarrage les gains et les
+       références naïves reprennent au lieu de repartir de zéro. */
+    float zvar[BJ_Z], zm[BJ_Z], zc[BJ_Z][BJ_Z];
+    float eh[BJ_X], ep[BJ_X], em[BJ_X];
+    float e_lat, e_lat_p, surprise;
     unsigned n;   /* pas de toute la vie */
 } BleuJepaAcquis;
 _Static_assert(sizeof(BleuJepaAcquis) <= BLEU_JEPA_MAX, "etat JEPA trop grand pour un secteur");
@@ -69,9 +75,21 @@ static void bj_step(const float rates[11], const float hw[11]) {
     BleuJepaAcquis *a = &bj.a;
     int xc = atomic_load(&bj_xchg);
     if (xc == 3) {   /* état du dernier démarrage : repris s'il est sain, sinon on repart de zéro */
-        if (bj_sane(&bj_buf)) { memcpy(a, &bj_buf, sizeof *a); bj_restored = a->n; bj.hist = 0; }
+        if (bj_sane(&bj_buf)) {
+            memcpy(a, &bj_buf, sizeof *a);
+            memcpy(bj.zvar, bj_buf.zvar, sizeof bj.zvar); memcpy(bj.zm, bj_buf.zm, sizeof bj.zm); memcpy(bj.zc, bj_buf.zc, sizeof bj.zc);
+            memcpy(bj.eh, bj_buf.eh, sizeof bj.eh); memcpy(bj.ep, bj_buf.ep, sizeof bj.ep); memcpy(bj.em, bj_buf.em, sizeof bj.em);
+            bj.e_lat = bj_buf.e_lat; bj.e_lat_p = bj_buf.e_lat_p; bj.surprise = bj_buf.surprise;
+            bj_restored = a->n; bj.hist = 0;   /* 2 pas sans apprentissage : xp/xpp/zp se remplissent avec les stats reprises */
+        }
         atomic_store(&bj_xchg, 0);
-    } else if (xc == 1) { memcpy(&bj_buf, a, sizeof bj_buf); atomic_store(&bj_xchg, 2); }
+    } else if (xc == 1) {
+        memcpy(&bj_buf, a, sizeof bj_buf);
+        memcpy(bj_buf.zvar, bj.zvar, sizeof bj_buf.zvar); memcpy(bj_buf.zm, bj.zm, sizeof bj_buf.zm); memcpy(bj_buf.zc, bj.zc, sizeof bj_buf.zc);
+        memcpy(bj_buf.eh, bj.eh, sizeof bj_buf.eh); memcpy(bj_buf.ep, bj.ep, sizeof bj_buf.ep); memcpy(bj_buf.em, bj.em, sizeof bj_buf.em);
+        bj_buf.e_lat = bj.e_lat; bj_buf.e_lat_p = bj.e_lat_p; bj_buf.surprise = bj.surprise;
+        atomic_store(&bj_xchg, 2);
+    }
     if (!atomic_load(&bj_on)) { bj.hist = 0; return; }   /* les poids restent ; pas de saut fictif à la reprise */
     float x[BJ_X];
     for (int k = 0; k < 4; k++) {   /* trace décroissante (~1 s) de chaque type d'événement */
