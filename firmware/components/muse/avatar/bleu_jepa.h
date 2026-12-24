@@ -33,7 +33,7 @@ typedef struct {
     BleuJepaAcquis a;
     float xp[BJ_X], xpp[BJ_X], zp[BJ_Z];
     float eh[BJ_X], ep[BJ_X], em[BJ_X];   /* erreurs quadratiques lissées par canal : tête, persistance, moyenne */
-    float zvar[BJ_Z], e_lat, surprise;
+    float zvar[BJ_Z], zm[BJ_Z], e_lat, e_lat_p, surprise;   /* zm : moyenne lente ; zvar : variance centrée ; e_lat_p : persistance latente */
     unsigned hist;   /* pas consécutifs depuis le démarrage ou la reprise */
     unsigned n_boot;
 } BleuJepa;
@@ -62,6 +62,9 @@ static bool bj_sane(const BleuJepaAcquis *a) {
     for (int j = 0; j < BJ_X; j++) if (a->var[j] < 0) return false;
     return a->n > 0;
 }
+/* Seule la tâche du journal inspecte son tampon d'échange dédié ici. */
+bool bleu_jepa_buffer_sane(void);
+bool bleu_jepa_buffer_sane(void) { return bj_sane(&bj_buf); }
 static void bj_step(const float rates[11], const float hw[11]) {
     BleuJepaAcquis *a = &bj.a;
     int xc = atomic_load(&bj_xchg);
@@ -84,8 +87,23 @@ static void bj_step(const float rates[11], const float hw[11]) {
         x[j] = x[j] > 4 ? 4 : x[j] < -4 ? -4 : x[j];
         a->mu[j] += .01f * d; a->var[j] += .01f * (d * d - a->var[j]);
     }
-    if (!a->n) {   /* départ : E = projection fixe déterministe, cible = copie */
-        for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) a->E[i][j] = ((i * 7 + j * 3) % 5 - 2) * .1f;
+    if (!a->n) {   /* départ : E = base orthonormée déterministe (rang 8), cible = copie */
+        for (int i = 0; i < BJ_Z; i++) {   /* vecteurs pseudo-aléatoires fixes (hash entier, sans libm) */
+            for (int j = 0; j < BJ_X; j++) {
+                uint32_t h = (uint32_t)(i + 1) * 2654435761u ^ (uint32_t)(j + 1) * 2246822519u;
+                h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+                a->E[i][j] = ((h & 0xffffu) / 32768.f - 1.f);
+            }
+        }
+        for (int i = 0; i < BJ_Z; i++) {   /* Gram-Schmidt : lignes orthonormées, covariance initiale identité */
+            for (int k = 0; k < i; k++) {
+                float d = 0; for (int j = 0; j < BJ_X; j++) d += a->E[i][j] * a->E[k][j];
+                for (int j = 0; j < BJ_X; j++) a->E[i][j] -= d * a->E[k][j];
+            }
+            float n = 0; for (int j = 0; j < BJ_X; j++) n += a->E[i][j] * a->E[i][j];
+            n = n > 1e-12f ? 1.f / sqrtf(n) : 0.f;
+            for (int j = 0; j < BJ_X; j++) a->E[i][j] *= n;
+        }
         memcpy(a->Et, a->E, sizeof a->E);
     }
     float z[BJ_Z], zt[BJ_Z];
@@ -93,9 +111,10 @@ static void bj_step(const float rates[11], const float hw[11]) {
     if (bj.hist >= 2) {
         float u[BJ_U], nz = 1; memcpy(u, bj.zp, sizeof bj.zp); u[BJ_Z] = 1;
         for (int k = 0; k < BJ_Z; k++) nz += u[k] * u[k];
-        float el = 0, r = bj.hist < 52 ? 1.f / (bj.hist - 1) : .02f;   /* moyenne simple au début, lissée ensuite */
+        float el = 0, elp = 0, r = bj.hist < 52 ? 1.f / (bj.hist - 1) : .02f;   /* moyenne simple au début, lissée ensuite */
         for (int i = 0; i < BJ_Z; i++) { float p = 0; for (int k = 0; k <= BJ_Z; k++) p += a->P[i][k] * u[k];
-            float e = zt[i] - p; el += e * e; for (int k = 0; k <= BJ_Z; k++) a->P[i][k] += .05f * e * u[k] / nz; }
+            float e = zt[i] - p, ep = zt[i] - bj.zp[i]; el += e * e; elp += ep * ep;
+            for (int k = 0; k <= BJ_Z; k++) a->P[i][k] += .05f * e * u[k] / nz; }
         for (int j = 0; j < BJ_X; j++) {
             u[BJ_Z + 1] = bj.xp[j]; u[BJ_Z + 2] = bj.xpp[j];
             float nu = nz + u[BJ_Z + 1] * u[BJ_Z + 1] + u[BJ_Z + 2] * u[BJ_Z + 2], p = 0;
@@ -105,13 +124,16 @@ static void bj_step(const float rates[11], const float hw[11]) {
             for (int k = 0; k < BJ_U; k++) a->H[j][k] += .05f * e * u[k] / nu;
         }
         bj.e_lat += r * (el / BJ_Z - bj.e_lat);
+        bj.e_lat_p += r * (elp / BJ_Z - bj.e_lat_p);   /* référence : garder le latent précédent */
         bj.surprise = sqrtf(el / BJ_Z);
     }
     /* encodeur : GHA de Sanger (composantes principales en ligne, normes bornées) puis cible EMA */
     for (int i = 0; i < BJ_Z; i++) {
         for (int j = 0; j < BJ_X; j++) { float r = x[j]; for (int k = 0; k <= i; k++) r -= z[k] * a->E[k][j];
             a->E[i][j] += 1e-3f * z[i] * r; }
-        bj.zvar[i] += .01f * (z[i] * z[i] - bj.zvar[i]);
+        float dz = z[i] - bj.zm[i];
+        bj.zvar[i] += .01f * (dz * dz - bj.zvar[i]);   /* variance centrée, pas second moment */
+        bj.zm[i] += .01f * dz;
     }
     for (int i = 0; i < BJ_Z; i++) for (int j = 0; j < BJ_X; j++) a->Et[i][j] += .01f * (a->E[i][j] - a->Et[i][j]);
     memcpy(bj.xpp, bj.xp, sizeof bj.xp); memcpy(bj.zp, z, sizeof z); memcpy(bj.xp, x, sizeof x);
@@ -134,8 +156,11 @@ static bool bj_console(const char *line) {
     if (!strcmp(line, "orb.jepa=reset")) { memset(&bj, 0, sizeof bj); atomic_store(&bj_xchg, 0); printf("@jepa reset\n"); return true; }
     if (strcmp(line, "orb.jepa")) return false;
     float h, p, m, b; int w; float g = bj_gain(&h, &p, &m, &b, &w);
-    printf("@jepa on=%d n=%u n_demarrage=%u repris=%u sauvegardes=%u gain=%+.3f canaux_gagnes=%d/%d err_tetes=%.4f err_persist=%.4f err_moyenne=%.4f err_meilleure=%.4f skill_vs_persistance=%+.3f err_latente=%.4f surprise=%.3f conv=%u,%u,%u,%u zvar=",
-           atomic_load(&bj_on), bj.a.n, bj.n_boot, bj_restored, bj_saves, g, w, BJ_X, h, p, m, b, p > 1e-9f ? 1 - h / p : 0, bj.e_lat, bj.surprise,
+    /* 24/12 (audit) : « gain » ne mesure que les têtes H (P n'y entre pas) ; on l'affiche aussi sous
+       gain_tetes, et on sépare la prédiction latente P face à la persistance du latent (p_skill). */
+    float ps = bj.e_lat_p > 1e-9f ? 1.f - bj.e_lat / bj.e_lat_p : 0.f;
+    printf("@jepa on=%d n=%u n_demarrage=%u repris=%u sauvegardes=%u gain=%+.3f gain_tetes=%+.3f canaux_gagnes=%d/%d err_tetes=%.4f err_persist=%.4f err_moyenne=%.4f err_meilleure=%.4f skill_vs_persistance=%+.3f err_latente=%.4f err_latente_persist=%.4f p_skill=%+.3f surprise=%.3f conv=%u,%u,%u,%u zvar=",
+           atomic_load(&bj_on), bj.a.n, bj.n_boot, bj_restored, bj_saves, g, g, w, BJ_X, h, p, m, b, p > 1e-9f ? 1 - h / p : 0, bj.e_lat, bj.e_lat_p, ps, bj.surprise,
            atomic_load(&bj_ev[0]), atomic_load(&bj_ev[1]), atomic_load(&bj_ev[2]), atomic_load(&bj_ev[3]));
     for (int i = 0; i < BJ_Z; i++) printf("%s%.3f", i ? "," : "", bj.zvar[i]);
     printf("\n");

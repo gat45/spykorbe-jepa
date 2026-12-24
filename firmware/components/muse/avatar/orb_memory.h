@@ -24,15 +24,21 @@ static inline uint32_t orb_checksum(const OrbMemory *m) {
     for(size_t i=0;i<offsetof(OrbMemory,checksum);i++) h=(h^p[i])*16777619u;
     return h;
 }
+#ifdef CONFIG_MUSE_BOARD_WAVESHARE_S3_18
+static const OrbNet *orb_net_for_save(const Orb *o);
+#else
+static inline const OrbNet *orb_net_for_save(const Orb *o) { return &o->net[o->large]; }
+#endif
 static inline int orb_pack(OrbMemory *m,const Orb *o) {
     if(o->large>1) return 0;
+    const OrbNet *net=orb_net_for_save(o);
     for(unsigned j=0;j<4;j++) for(unsigned k=0;k<ORB_D;k++) {
-        float w=o->net[o->large].w[j][k];
+        float w=net->w[j][k];
         if(!isfinite(w) || fabsf(w)>ORB_W_LIMIT) return 0;
     }
     m->schema=ORB_SCHEMA;
     m->large=o->large;
-    memcpy(m->w,o->net[o->large].w,sizeof(m->w));
+    memcpy(m->w,net->w,sizeof(m->w));
     m->checksum=orb_checksum(m);
     return 1;
 }

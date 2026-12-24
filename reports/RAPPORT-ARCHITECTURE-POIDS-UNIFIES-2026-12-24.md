@@ -1,6 +1,8 @@
 # Rapport complet — corrections git, poids unifiés JEPA/SNN/LLM/audio, apprendre à parler par imitation et autoécoute
 
-Date : 24/12/2026. Cible : un seul ESP32‑S3 (1.75C COM7 ou variante 1.8 COM6 avec microSD).
+Date : 24/12/2026.
+> **Correction du 25/12/2026 (voir `CORRECTIFS-JEPA-GESTES-API-2026-12-24.md` et `POIDS-COMMUNS-POURQUOI-2026-12-24.md`)** : le « +60 % d'erreur si le JEPA choisit le geste » concernait l'ancien sélecteur (minimum brut d'une cible latente mal normalisée). Avec la cible continue isométrique, les écarts entre voisins et la pénalité motrice `0,5·‖d‖²`, le choix pénalisé fait **−32,7 %** face au geste direct et **−60,3 %** face à l'ancien sélecteur ; l'autoécoute locale pénalisée donne 0,03497 contre 0,05194. Le JEPA **peut donc choisir** un geste, avec la règle : choix pénalisé avant émission, puis correction locale prudente après la première autoécoute fiable. Les corrections firmware (sauvegarde, journal, horloge, init E orthonormée, variance centrée, `p_skill`) et l'API locale `outils/api/api_bleu.py` sont intégrées.
+ Cible : un seul ESP32‑S3 (1.75C COM7 ou variante 1.8 COM6 avec microSD).
 Références principales : **Georges, Diard, Girin, Schwartz, Hueber (2022), « Repeat after me: Self‑supervised learning of acoustic‑to‑articulatory mapping by vocal imitation », arXiv:2204.02269** ; V‑JEPA 2‑AC ; Kahl & Kopp 2018 ; Tani 2009 ; SG‑JEPA 2026 ; MA‑JEPA 2026 ; Embedded Universal Predictive Intelligence 2025 ; Butlin et al. 2023.
 
 ---

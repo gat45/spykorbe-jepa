@@ -181,8 +181,13 @@ def main():
             if not arr: continue
             r[g] = bits(m, [x[0] for x in arr], [x[1] for x in arr])
         if 'savoir' in tests_by and tests_by['savoir'] and a.ctx == 'on':
-            sh = [tests_by['savoir'][(i * 7 + 3) % len(tests_by['savoir'])][1] for i in range(len(tests_by['savoir']))]
-            r['savoir_ctx_permute'] = bits(m, [x[0] for x in tests_by['savoir']], sh)
+            arr = tests_by['savoir']
+            if len(arr) > 1:
+                order = list(range(len(arr)))
+                random.Random(719).shuffle(order)
+                perm = dict(zip(order, order[1:] + order[:1]))
+                sh = [arr[perm[i]][1] for i in range(len(arr))]
+                r['savoir_ctx_permute'] = bits(m, [x[0] for x in arr], sh)
         return r
     r0 = eval_all('avant'); print('avant', {k: round(v, 3) for k, v in r0.items()}, flush=True)
     if a.ctx == 'off': m.Wctx.requires_grad_(False)

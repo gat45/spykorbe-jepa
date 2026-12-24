@@ -124,22 +124,29 @@ static void j_flush(void)
 typedef struct { uint32_t magic, seq, size, crc; } jp_hdr_t;
 extern size_t bleu_jepa_size(void); extern void *bleu_jepa_buffer(void); extern bool bleu_jepa_ask(void);
 extern bool bleu_jepa_copy_ready(void); extern void bleu_jepa_written(bool ok); extern void bleu_jepa_loaded(void);
+extern bool bleu_jepa_buffer_sane(void);
 static uint32_t s_jp_seq;
+/* 24/12 : la séquence n'est retenue qu'APRÈS lecture, CRC, parité et santé des poids.
+   Un secteur 0 corrompu (seq 8) ne doit pas faire écrire seq 9 dans le secteur 1 sain (seq 7) :
+   s_jp_seq reste 7, la prochaine sauvegarde (seq 8, pair -> secteur 0) écrase le corrompu. */
 static void jp_load(void)
 {
     jp_hdr_t h[2];
     for (int k = 0; k < 2; k++) if (esp_partition_read(s_part, JP_OFF + k * J_SEC, &h[k], sizeof h[k]) != ESP_OK) h[k].magic = 0;
-    for (int pass = 0; pass < 2; pass++) {   /* le plus récent, sinon l'autre */
+    for (int pass = 0; pass < 2; pass++) {   /* le plus récent valide, sinon l'autre */
         int k = -1;
         for (int i = 0; i < 2; i++) if (h[i].magic == JP_MAGIC && h[i].size == bleu_jepa_size() && (k < 0 || h[i].seq > h[k].seq)) k = i;
         if (k < 0) return;
-        if (h[k].seq > s_jp_seq) s_jp_seq = h[k].seq;
-        if (esp_partition_read(s_part, JP_OFF + k * J_SEC + sizeof(jp_hdr_t), bleu_jepa_buffer(), h[k].size) == ESP_OK
-            && esp_rom_crc32_le(0, bleu_jepa_buffer(), h[k].size) == h[k].crc) {
+        if ((h[k].seq & 1u) == (unsigned)k
+            && esp_partition_read(s_part, JP_OFF + k * J_SEC + sizeof(jp_hdr_t), bleu_jepa_buffer(), h[k].size) == ESP_OK
+            && esp_rom_crc32_le(0, bleu_jepa_buffer(), h[k].size) == h[k].crc
+            && bleu_jepa_buffer_sane()) {
+            if (h[k].seq > s_jp_seq) s_jp_seq = h[k].seq;
             bleu_jepa_loaded();
             ESP_LOGI("journal", "JEPA repris (sauvegarde %u)", (unsigned)h[k].seq);
             return;
         }
+        ESP_LOGW("journal", "JEPA secteur %d invalide (seq %u, magic %08x)", k, (unsigned)h[k].seq, (unsigned)h[k].magic);
         h[k].magic = 0;
     }
 }
@@ -149,6 +156,11 @@ static void jp_tick(void)
     int64_t t = esp_timer_get_time();
     if (t >= next && bleu_jepa_ask()) next = t + JP_EVERY_S * 1000000LL;
     if (!bleu_jepa_copy_ready()) return;
+    if (!bleu_jepa_buffer_sane()) {
+        bleu_jepa_written(false);
+        ESP_LOGW("journal", "JEPA snapshot invalide, pas d'effacement");
+        return;
+    }
     jp_hdr_t h = {JP_MAGIC, s_jp_seq + 1, bleu_jepa_size(), esp_rom_crc32_le(0, bleu_jepa_buffer(), bleu_jepa_size())};
     size_t off = JP_OFF + (h.seq & 1) * J_SEC;
     bool ok = esp_partition_erase_range(s_part, off, J_SEC) == ESP_OK

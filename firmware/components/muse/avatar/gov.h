@@ -171,6 +171,11 @@ int orb_behind_avatar(void) { return orb_enabled && orb_behind && gov_level < 2;
 #include "pop.h"
 #define ORB_SD_NEURONS "/sdcard/orbe/neurons"
 static OrbPop orb_pop;
+/* Appele par le worker a une frontiere de pas seulement : avec la population (>200),
+   la lecture qui apprend est orb_pop.net, pas o->net[o->large] (devenue ancienne). */
+static const OrbNet *orb_net_for_save(const Orb *o) {
+    return orb_pop.n ? &orb_pop.net : &o->net[o->large];
+}
 static volatile unsigned orb_n_want = 100, orb_n_now = 100, orb_n_save;
 static volatile float orb_grow_req;   /* > 0: the screen plays the growth pulse, log2(after/before) */
 static volatile unsigned orb_n_base = 100;   /* 19/12: the user's choice (slider, >orb.n, card); boosts return to it */

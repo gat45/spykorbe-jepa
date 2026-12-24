@@ -279,8 +279,9 @@ static void orb_worker(void *arg) {
             TickType_t now=xTaskGetTickCount(), wait=next_slot-now;
             if((int32_t)wait>0) {
                 if(xQueueReceive(inputs,&tmp,wait)==pdTRUE) held=tmp;
-                while((int32_t)(next_slot-xTaskGetTickCount())>0) {   /* wait out the slot even if a pose came early */
-                    TickType_t rem=next_slot-xTaskGetTickCount();
+                for(;;) {   /* wait out the slot even if a pose came early */
+                    const TickType_t rem=next_slot-xTaskGetTickCount();
+                    if((int32_t)rem<=0) break;
                     if(xQueueReceive(inputs,&tmp,rem)==pdTRUE) held=tmp;
                 }
             }
