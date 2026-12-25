@@ -77,3 +77,9 @@ Test numpy sur lettres_val.u8 (20x256 lettres, rejoue LMO1) : int4 reference **0
 - **Vitesse** : `lettres.muet=Bonjour, je suis le Bleu et` → 79 lettres en 8,87 s = **8,9 lettres/s** (vs 4,8–5,6 depuis la SD), contexte **235**, 192 experts lus en flash.
 - Capacité restante dans `modeles` : 3 997 696 − 3 172 000 = **825 696 o** : un futur MoE plus gros jusqu'à ~3,8 Mo (ex. 10 experts/couche int4 D192 L4 ≈ 2,96 Mo d'experts + 0,74 Mo tronc) y tient sans SD, avec le même format.
 - Commande de flash complète (COM6) : `esptool --chip esp32s3 -p COM6 write-flash 0x10000 firmware-bin/partition-table-s3-18.bin 0x20000 firmware-bin/muse-gadget-s3-18.bin 0xA30000 outils/experts/experts.bin 0xC30000 firmware-bin/lettres.lmo`.
+
+## 15. LMO1 QAT+KD (zip Spykorbe_LMO1_SENS) flashé COM6 (25/12)
+- Modele prioritaire du zip : meme_qat_kd.lmo (E8 F384, 3 172 000 o, format LMO1 identique) ; F512 qat_kd.lmo (3 974 816 o) non retenu par l'audit (pas de gain vs F384, marge 22 880 o).
+- Copie repo firmware-bin/lettres_qat_kd.lmo ; flash 0xC30000 sur COM6. Verifie : >lettres modele=oui V=119 D=192 L=4 E=8 F=384 en flash ; generation 75 lettres en 6 923 ms = 10,8 lettres/s (contexte 232, 209 experts lus) ; >sens.banc 18/18 0/8 OOD ; SD/audio/pack non touches.
+- L'audit note : cout moyen en baisse (+4,16 a +6,26 % reserve), generation libre encore peu coherente ; pas de remplacement de firmware recommande sur ces seuls essais.
+- Zip Spykorbe_Ternaire_Natif non exploite dans cette passe.
