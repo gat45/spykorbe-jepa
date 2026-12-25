@@ -88,3 +88,8 @@ esptool --chip esp32s3 -p COM6 write-flash \
   0xA30000 outils/experts/experts.bin \
   0xC30000 firmware-bin/lettres_qat_kd.lmo
 ```
+
+## Mise a jour 25/12 apres activation CUDA (RTX 3060, torch 2.8.0+cu128)
+- Entrainement GPU E12 F320 (D192 L4, 48 experts, 721 729 denses + 5 898 240 experts) 30 min : val_bits_lettre 0,745 ; jamais vues 2,307 (vs 2,649 du modele d'origine) ; export LMO1 3 799 200 o (marge 198 496 o dans modeles).
+- Flashe COM6 0xC30000 (firmware-bin/lettres_e12f320.lmo) : modele=oui V=119 D=192 L=4 E=12 F=320 en flash ; generation 51 lettres en 4 099 ms = **12,4 lettres/s**, contexte **256**, 154 experts lus ; texte 'Bleu. Je suis ton amis.'
+- Conserve en repli lettres_qat_kd.lmo (E8 F384, 10,8 l/s, ctx 232).
