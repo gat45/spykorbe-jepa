@@ -43,8 +43,7 @@ static struct {
     int ok, V, D, L, E, F, H, P; const char *sym[MAXV]; unsigned char lsym[MAXV];
     ten_t emb, pos, etat, porte, nf; couche_t c[MAXL];
     int16_t *K[MAXL], *Vc[MAXL]; float *Ks[MAXL], *Vs[MAXL]; int n;   /* cache d'attention en int16 + échelle par position */
-    const esp_partition_t *pt; FILE *sd; void *buf[MAXL][2], *buf2[MAXL][2]; int charge[MAXL], charge2[MAXL], cache2;   /* 2 experts en cache par couche si la PSRAM le permet */
-    unsigned lus;                                /* experts lus en flash pendant la dernière phrase */
+    const esp_partition_t *pt; FILE *sd; void *cache[MAXL][MAXE][2]; int cache_id[MAXL][MAXE]; unsigned cache_age[MAXL][MAXE]; int nslot; unsigned age, lus;   /* cache LRU de nslot experts par couche (jusqu'à MAXE) */
     int ctx, partage, arene;                     /* choisis à chaque phrase selon la mémoire libre */
     unsigned psram_kb, bloc_kb;
     unsigned lettres, ms; float jet_s;
@@ -111,15 +110,16 @@ static void libere(void)
 {
     for (int l = 0; l < MAXL; l++) {
         rend(M.K[l]); rend(M.Vc[l]); M.K[l] = M.Vc[l] = NULL; rend(M.Ks[l]); rend(M.Vs[l]); M.Ks[l] = M.Vs[l] = NULL;
-        if (!M.partage || l == 0) { rend(M.buf[l][0]); rend(M.buf[l][1]); }
-        if (M.cache2) { rend(M.buf2[l][0]); rend(M.buf2[l][1]); }
-        M.buf[l][0] = M.buf[l][1] = NULL; M.charge[l] = -1;
-        M.buf2[l][0] = M.buf2[l][1] = NULL; M.charge2[l] = -1;
+        int ns = l < M.L ? M.nslot : 0;
+        for (int s = 0; s < ns; s++) {
+            if (!M.partage || l == 0) { rend(M.cache[l][s][0]); rend(M.cache[l][s][1]); }
+            M.cache[l][s][0] = M.cache[l][s][1] = NULL; M.cache_id[l][s] = -1;
+        }
         if (l < M.L) { couche_t *c = &M.c[l]; decharge_ten(&c->n1, 1); decharge_ten(&c->qkv, 1); decharge_ten(&c->o, 1); decharge_ten(&c->n2, 1); decharge_ten(&c->r, 1); }
     }
 #define D_(t) decharge_ten(t, 1);
     TRONC(D_)
-    M.n = 0; M.partage = 0; M.cache2 = 0;
+    M.n = 0; M.partage = 0; M.nslot = 0;
     if (A.base) { A.base = NULL; A.n = A.pris = 0; if (picotts_arene_rend) picotts_arene_rend(); }
 }
 static unsigned tronc_octets(void)
@@ -129,56 +129,63 @@ static unsigned tronc_octets(void)
     for (int l = 0; l < M.L; l++) n += M.c[l].n1.n + M.c[l].qkv.n + M.c[l].o.n + M.c[l].n2.n + M.c[l].r.n;
     return n;
 }
-static bool alloue(void)   /* tronc en PSRAM (morceaux de 110 Ko au plus), cache d'attention, place pour un expert par couche */
+static bool alloue(void)   /* tronc en PSRAM (morceaux de 110 Ko au plus), cache d'experts N par couche, place pour le contexte */
 {
 #define C_(t) ok = ok && charge_ten(t, NULL);
-    /* Auto-réglage : PSRAM libre - réserve - tronc = budget ; un expert par couche si le budget le permet, sinon
-     * un seul emplacement partagé (relu à chaque couche) ; le reste donne la longueur du contexte. */
+    /* Auto-réglage : PSRAM libre - réserve - tronc = budget. Chaque emplacement d'expert par couche coûte
+     * L * (w1+w2) ; on en prend le plus possible (jusqu'à E = tous les experts de la couche) en gardant
+     * au moins CTX_MIN positions de contexte. Le reste donne la longueur du contexte. */
     M.psram_kb = heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >> 10; M.bloc_kb = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) >> 10;
     size_t an = 0; A.base = picotts_arene_prend ? picotts_arene_prend(&an) : NULL; A.n = an; A.pris = 0;
-    /* 32 o d'arrondi par morceau (une trentaine de morceaux) */
     long budget = (A.base ? (long)an - 2048 : (long)M.psram_kb * 1024 - RESERVE) - tronc_octets();
     long exp1 = M.c[0].w1[0].n + M.c[0].w2[0].n, pos = (long)M.L * 2 * (2 * M.D + 4 * M.H);
-    M.partage = budget - M.L * exp1 < CTX_MIN * pos * 2;
-    budget -= M.partage ? exp1 : M.L * exp1;
-    /* 25/12 : 2e emplacement d'expert par couche (cache associatif à 2 entrées par couche) si le budget reste >= contexte min */
-    M.cache2 = !M.partage && budget - M.L * exp1 >= CTX_MIN * pos * 2;
-    if (M.cache2) budget -= M.L * exp1;
+    M.partage = budget - M.L * exp1 < CTX_MIN * pos;
+    int ns = 1;
+    if (!M.partage) {
+        long dispo = budget - 192 * pos;   /* garder au moins 192 positions de contexte avant d'ajouter des emplacements */
+        ns = (int)(dispo / ((long)M.L * exp1));
+        if (ns < 1) ns = 1;
+        if (ns > M.E) ns = M.E;
+        budget -= (long)M.L * ns * exp1;
+    } else { budget -= exp1; ns = 1; }
+    M.nslot = ns;
     M.ctx = budget / pos > CTX_MAX ? CTX_MAX : (int)(budget / pos);
-    if (M.ctx < CTX_MIN) { ESP_LOGW(TAG, "%s : pas assez pour composer", A.base ? "arène" : "PSRAM"); libere(); return false; }
+    if (M.ctx < CTX_MIN) { ESP_LOGW(TAG, "%s : pas assez pour composer (ns=%d ctx=%d)", A.base ? "arène" : "PSRAM", ns, M.ctx); libere(); return false; }
     bool ok = true; TRONC(C_)
     for (int l = 0; l < M.L && ok; l++) {
         couche_t *c = &M.c[l];
         ok = charge_ten(&c->n1, NULL) && charge_ten(&c->qkv, NULL) && charge_ten(&c->o, NULL) && charge_ten(&c->n2, NULL) && charge_ten(&c->r, NULL);
         M.K[l] = prend(2u * M.ctx * M.D); M.Vc[l] = prend(2u * M.ctx * M.D);
         M.Ks[l] = prend(4u * M.ctx * M.H); M.Vs[l] = prend(4u * M.ctx * M.H);
-        if (!M.partage || l == 0) { M.buf[l][0] = prend(c->w1[0].n); M.buf[l][1] = prend(c->w2[0].n); }
-        else { M.buf[l][0] = M.buf[0][0]; M.buf[l][1] = M.buf[0][1]; }
-        if (M.cache2) { M.buf2[l][0] = prend(c->w1[0].n); M.buf2[l][1] = prend(c->w2[0].n); }
-        M.charge[l] = M.charge2[l] = -1;
-        ok = ok && M.K[l] && M.Vc[l] && M.Ks[l] && M.Vs[l] && M.buf[l][0] && M.buf[l][1] && (!M.cache2 || (M.buf2[l][0] && M.buf2[l][1]));
+        for (int s = 0; s < M.nslot; s++) {
+            M.cache_id[l][s] = -1; M.cache_age[l][s] = 0;
+            if (M.partage && l > 0) { M.cache[l][s][0] = M.cache[0][s][0]; M.cache[l][s][1] = M.cache[0][s][1]; }
+            else { M.cache[l][s][0] = prend(c->w1[0].n); M.cache[l][s][1] = prend(c->w2[0].n); }
+            ok = ok && M.cache[l][s][0] && M.cache[l][s][1];
+        }
+        ok = ok && M.K[l] && M.Vc[l] && M.Ks[l] && M.Vs[l];
     }
     if (!ok) { libere(); return false; }
-    M.arene = A.base != NULL; M.n = 0; M.lus = 0; return true;
+    M.arene = A.base != NULL; M.n = 0; M.lus = 0; M.age = 0; return true;
 }
-static void echange(int l)   /* promeut le 2e emplacement en principal (le moins récent reste en buf2) */
+static bool expert(int l, int e)   /* SD/flash seulement si l'expert n'est dans aucun emplacement de sa couche */
 {
-    void *a = M.buf[l][0]; M.buf[l][0] = M.buf2[l][0]; M.buf2[l][0] = a;
-    a = M.buf[l][1]; M.buf[l][1] = M.buf2[l][1]; M.buf2[l][1] = a;
-    int c = M.charge[l]; M.charge[l] = M.charge2[l]; M.charge2[l] = c;
-}
-static bool expert(int l, int e)   /* SD/flash seulement si l'expert n'est dans aucun des 2 emplacements de la couche */
-{
-    int slot = M.partage ? 0 : l, id = l * MAXE + e;
-    if (M.charge[slot] == id) return true;
-    couche_t *c = &M.c[l];
-    if (M.cache2 && M.charge2[l] == id) { echange(l); return true; }
-    if (M.cache2) {
-        if (!charge_ten(&c->w1[e], M.buf2[l][0]) || !charge_ten(&c->w2[e], M.buf2[l][1])) { M.charge2[l] = -1; return false; }
-        M.charge2[l] = id; M.lus++; echange(l); return true;
+    int id = l * MAXE + e;
+    if (M.partage) {   /* un seul emplacement partagé : M.cache[0][0] sert à toutes les couches */
+        if (M.cache_id[0][0] == id) return true;
+        couche_t *c = &M.c[l];
+        if (!charge_ten(&c->w1[e], M.cache[0][0][0]) || !charge_ten(&c->w2[e], M.cache[0][0][1])) { M.cache_id[0][0] = -1; return false; }
+        M.cache_id[0][0] = id; M.lus++; return true;
     }
-    if (!charge_ten(&c->w1[e], M.buf[slot][0]) || !charge_ten(&c->w2[e], M.buf[slot][1])) { M.charge[slot] = -1; return false; }
-    M.charge[slot] = id; M.lus++; return true;
+    couche_t *c = &M.c[l];
+    int victim = 0; unsigned oldest = 0xffffffffu;
+    for (int s = 0; s < M.nslot; s++) {
+        if (M.cache_id[l][s] == id) { M.cache_age[l][s] = ++M.age; return true; }
+        if (M.cache_id[l][s] < 0) { victim = s; oldest = 0; break; }
+        if (M.cache_age[l][s] < oldest) { oldest = M.cache_age[l][s]; victim = s; }
+    }
+    if (!charge_ten(&c->w1[e], M.cache[l][victim][0]) || !charge_ten(&c->w2[e], M.cache[l][victim][1])) { M.cache_id[l][victim] = -1; return false; }
+    M.cache_id[l][victim] = id; M.cache_age[l][victim] = ++M.age; M.lus++; return true;
 }
 
 /* y[r] = W x ; W int8/int4 par ligne */
