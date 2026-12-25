@@ -1,4 +1,4 @@
-# Variante Waveshare S3‑Touch‑AMOLED‑1.8 (COM6, avec microSD)
+﻿# Variante Waveshare S3‑Touch‑AMOLED‑1.8 (COM6, avec microSD)
 
 Carte cible : **Waveshare ESP32‑S3‑Touch‑AMOLED‑1.8** — écran **368×448**, **16 Mo de flash**, **microSD**
 (8 Mo PSRAM octal). Elle utilise le profil de build `s3-18` (pas le profil `s3` de la 1.75C).

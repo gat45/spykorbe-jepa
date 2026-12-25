@@ -86,6 +86,10 @@ TOOLS = [
     _tool("savoir", "Base de connaissances de la carte (philosophie, éloquence, biais, paradoxes, raisonnement).",
           {"sujet": {"type": "string", "maxLength": 160},
            "dire": {"type": "string", "enum": ["on", "off"]}}, ["sujet"]),
+    _tool("sens", "Comprend l'intention d'une phrase française (SENS, 8,9 Ko) : 12 intentions ou inconnu si sous le seuil.",
+          {"texte": {"type": "string", "minLength": 1, "maxLength": 200}}, ["texte"]),
+    _tool("lettres", "Fait composer le MoE par lettres LMO1 (8,9 lettres/s en flash) à partir d'un début, et le fait dire par la voix locale (long : ~5-15 s).",
+          {"amorce": {"type": "string", "minLength": 1, "maxLength": 120}}, ["amorce"]),
     _tool("culture", "Références comiques et musicales 80/90/2000 de la carte.",
           {"genre": {"type": "string", "enum": ["comique", "musique"]},
            "decennie": {"type": "string", "enum": ["80", "90", "2000"]},
@@ -302,6 +306,14 @@ def run_tool(board, git_repo, name, args):
         if args.get("dire") is not None:
             p["dire"] = _onoff(args, "dire")
         return outil_json(board, "bleu.savoir", p)
+    if name == "sens":
+        txt = _txt(args.get("texte"), "texte", 1, 200)
+        line = board.ask(f"sens={txt}", "@sens ")
+        return {"reponse": line}
+    if name == "lettres":
+        amorce = _txt(args.get("amorce"), "amorce", 1, 120)
+        line = board._ask(f"lettres={amorce}", lambda l: l.startswith("@lettres"), 30.0)
+        return {"reponse": line}
     if name == "culture":
         p = {}
         for k, ok in (("genre", ("comique", "musique")), ("decennie", ("80", "90", "2000"))):
