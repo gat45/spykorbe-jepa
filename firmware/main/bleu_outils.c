@@ -403,6 +403,7 @@ static void ecrit(void *ctx, cJSON *r)
 bool bleu_outils_console(const char *line)
 {
     if (savoir_console(line)) return true;
+    extern bool sens_console(const char *); if (sens_console(line)) return true;
     extern bool lettres_console(const char *);   /* lettres.c : le Bleu parle lettre par lettre */
     if (lettres_console(line)) return true;
     extern bool sound_play_banc(const char *);   /* sound_play.c */

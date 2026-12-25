@@ -19,3 +19,10 @@
 - La couverture (~50 %) reste le point faible : il faut soit accepter plus (seuil réglé pour un taux cible, ex. 5 % FA), soit enrichir le train (paraphrases), soit une tête OOD.
 
 Recommandation : viser **r=8, d=32, 2–4 grammes (8,8 Ko)** pour `sens.c`, avec seuil softmax et, si besoin, une petite classe « inconnu » apprise.
+
+## SENS embarqué (25/12) — `main/sens.c`, `main/sens_poids.h`
+- Poids int8 exportés par `outils/experts/sens_export.py` (hash FNV-1a déterministe sur n-grammes de codepoints UTF-8 2–4, 1024 buckets signés ; U 8×1024, V 32×8, tête 12×32 ; 8 916 paramètres, ~8,9 Ko). Seuil 0,75 calibré validation (0 FA OOD val).
+- Console : `>sens` (état), `>sens=phrase` → `@sens intention=... p=...` ou `inconnu`, `>sens.banc` (18 phrases connues + 8 OOD intégrées).
+- Vérifié COM6 (build `2b1a66aa…`) : banc **justes=18/18, faux_accept_ood=0/8** ; `sens=mon chat ne s'appelle pas Gaston` → inconnu p=0,19 ; `sens=quel âge a mon chat` → inconnu p=0,42 ; `sens=raconte une vanne` → blague p=0,96 ; `sens=combien de neurones as tu` → neurones p=0,88 ; `sens=parle comme spykorbe` → mode_soutenu p=0,94.
+- Limite : `sens=il fait beau demain` → temperature p=0,75 (accepté pile au seuil) : le seuil doit être monté (~0,80) ou une classe OOD apprise ajoutée ; ce n'est pas encore branché dans le harnais (les mots-clés restent utilisés).
+- 1.75C reconstruit : `4fc60d87…` (3 084 288 o, non flashé sur COM7).
