@@ -45,7 +45,7 @@ static int sv_feats(const char *in, float *x)
     }
     int npos = nc;
     for (int k = 2; k <= 4; k++) for (int i = 0; i + k <= npos; i++) {
-        size_t a = cp[i], b = cp[i + k]; if (b > m) b = m;
+        size_t a = cp[i], b = (i + k < npos) ? cp[i + k] : m;   /* fin du dernier codepoint = m ; cp[npos] non initialise = plantage */
         uint32_t h = sv_hash((const uint8_t *)t + a, b - a);
         uint32_t buck = (uint32_t)(((uint64_t)h * 2654435761ull & 0xffffffffull) >> 22);
         x[buck] += (h & 1) ? 1.f : -1.f;

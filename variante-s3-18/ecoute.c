@@ -18,6 +18,7 @@
 #include "esp_partition.h"
 #include "esp_rom_crc.h"
 #include "esp_random.h"
+#include "nvs.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -586,6 +587,11 @@ int bleu_interlocuteur(int *age_s) { int q = atomic_load(&s_qui); if (age_s) *ag
 /* La demande connue la plus proche du texte, par les mots en commun (Jaccard ≥ 0,5), ou -1. */
 static int demande_texte(const char *s)
 {
+    {   /* 25/12 : SENS (n-grammes hachés + projection, 8,9 Ko) d'abord ; en cas de doute (inconnu/sous seuil) -> mots (Jaccard) */
+        extern int sens_classe(const char *, float *) __attribute__((weak));
+        static const int vers_ec[12] = {12, 3, 7, 1, 17, 11, 13, 14, 5, 0, 9, 4};   /* SENS_NOMS (ordre alphabetique) -> ec_nom */   /* ordre SENS_NOMS -> ec_nom */
+        if (sens_classe) { float p = 0; int c = sens_classe(s, &p); if (c >= 0 && c < 12) return vers_ec[c]; }
+    }
     static char f[96]; int best = -1; float bs = .5f;
     for (int i = 0; i < EC_NF; i++) {
         if (ec_formes[i].c >= EC_N) continue;
@@ -794,4 +800,64 @@ bool bleu_ecoute_console(const char *line)
         return true;
     }
     return false;
+}
+
+/* ---- 25/12 : outils manquants (bleu.examen, bleu.discute, bleu.nouvelle_demande texte) ---- */
+typedef struct { char dit[48], rep[96]; } dem_x_t;
+#define DEMXN 32
+static EXT_RAM_BSS_ATTR dem_x_t s_demx[DEMXN];   /* PSRAM : 4,6 Ko hors RAM interne (DMA i2s/SD) */ static bool s_demx_lu;
+static void demx_charge(void) { if (s_demx_lu) return; s_demx_lu = true; nvs_handle_t h; size_t n = sizeof s_demx;
+    if (nvs_open("bleu", NVS_READONLY, &h) == ESP_OK) { if (nvs_get_blob(h, "dem_x", s_demx, &n) != ESP_OK || n != sizeof s_demx) memset(s_demx, 0, sizeof s_demx); nvs_close(h); } }
+static bool demx_sauve(void) { nvs_handle_t h; bool ok = false; if (nvs_open("bleu", NVS_READWRITE, &h) == ESP_OK) { ok = nvs_set_blob(h, "dem_x", s_demx, sizeof s_demx) == ESP_OK && nvs_commit(h) == ESP_OK; nvs_close(h); } return ok; }
+bool bleu_demande_nouvelle(const char *dit, const char *rep, int *ko) {
+    demx_charge(); if (ko) *ko = -1; if (!dit || !rep || !*rep || !*dit || strlen(rep) > 95) return false;
+    char x[48]; simple(dit, x, sizeof x); if (!x[0]) return false; int k = -1;
+    for (int i = 0; i < DEMXN; i++) if (!strcmp(s_demx[i].dit, x)) { k = i; break; }
+    for (int i = 0; i < DEMXN && k < 0; i++) if (!s_demx[i].dit[0]) k = i;
+    if (k < 0) { if (ko) *ko = -2; return false; }
+    snprintf(s_demx[k].dit, sizeof s_demx[k].dit, "%s", x); snprintf(s_demx[k].rep, sizeof s_demx[k].rep, "%s", rep);
+    if (!demx_sauve()) return false;
+    if (ko) *ko = k;
+    return true;
+}
+unsigned bleu_demandes_miennes(unsigned *apprises)
+{
+    demx_charge(); unsigned n = 0;
+    for (int i = 0; i < DEMXN; i++) n += s_demx[i].dit[0] != 0;
+    if (apprises) *apprises = n;
+    return n;
+}
+int bleu_agent_repond(const char *t, char *o, size_t cap, const char **nom) {
+    demx_charge(); static char x[64]; simple(t, x, sizeof x); int reg = bleu_registre(); if (reg != 2) reg = 1;
+    for (int i = 0; i < DEMXN; i++) if (s_demx[i].dit[0] && !strcmp(x, s_demx[i].dit)) { if (nom) *nom = "perso"; snprintf(o, cap, "%s", s_demx[i].rep); return EC_N + 1 + i; }
+    int c = demande_texte(t); if (nom) *nom = c >= 0 && c <= EC_N ? ec_nom[c] : "aucune";
+    if (c < 0 || c >= EC_N) { snprintf(o, cap, "%s", ec_pas_compris[reg - 1][0]); return -1; }
+    { const char *d = ec_rep[c][reg - 1][0]; char t2[200], m[120];
+      if (ec_mesure[c] && strstr(d, "%s")) { bleu_mesure_de(ec_mesure[c], m, sizeof m); snprintf(t2, sizeof t2, d, m); d = t2; }
+      snprintf(o, cap, "%s", d); }
+    return c;
+}
+static struct { uint32_t n, juste, faux, refus; } s_ex; static bool s_ex_lu;
+static void ex_charge(void) { if (s_ex_lu) return; s_ex_lu = true; nvs_handle_t h; size_t n = sizeof s_ex;
+    if (nvs_open("bleu", NVS_READONLY, &h) == ESP_OK) { if (nvs_get_blob(h, "exam", &s_ex, &n) != ESP_OK || n != sizeof s_ex) memset(&s_ex, 0, sizeof s_ex); nvs_close(h); } }
+void bleu_exam_score(unsigned *n, unsigned *j, unsigned *f, unsigned *r)
+{
+    ex_charge();
+    if (n) *n = s_ex.n;
+    if (j) *j = s_ex.juste;
+    if (f) *f = s_ex.faux;
+    if (r) *r = s_ex.refus;
+}
+bool bleu_exam_raz(void) { ex_charge(); memset(&s_ex, 0, sizeof s_ex); nvs_handle_t h; bool ok = false;
+    if (nvs_open("bleu", NVS_READWRITE, &h) == ESP_OK) { ok = nvs_set_blob(h, "exam", &s_ex, sizeof s_ex) == ESP_OK && nvs_commit(h) == ESP_OK; nvs_close(h); } return ok; }
+int bleu_exam_phrase(const char *t, char *o, size_t cap) {
+    gab_charge(); ex_charge(); if (!s_ng) { snprintf(o, cap, "aucun gabarit : rien appris"); return -2; }
+    int attendu = demande_texte(t); if (attendu < 0 || attendu >= EC_N) { snprintf(o, cap, "la phrase ne designe aucune demande connue : pas notee"); return -2; }
+    int16_t *pcm = NULL; unsigned n = 0; float d1 = 0; int r = -2;
+    if (bleu_synth_muet(t, &pcm, &n) && pcm) { r = reconnait_dtw(pcm, n, &d1); heap_caps_free(pcm);
+        s_ex.n++; if (r < 0) s_ex.refus++; else if (r == attendu) s_ex.juste++; else s_ex.faux++;
+        nvs_handle_t h; if (nvs_open("bleu", NVS_READWRITE, &h) == ESP_OK) { nvs_set_blob(h, "exam", &s_ex, sizeof s_ex); nvs_commit(h); nvs_close(h); }
+        snprintf(o, cap, "attendu=%s compris=%s %s plus_proche=%s dtw=%.2f/2e %.2f seuil=%.2f score=%u/%u (faux %u, refus %u)", ec_nom[attendu], r >= 0 && r < EC_N ? ec_nom[r] : "refus",
+                 r == attendu ? "JUSTE" : r < 0 ? "REFUS" : "FAUX", s_dd.c >= 0 && s_dd.c < EC_N ? ec_nom[s_dd.c] : "-", s_dd.d1, s_dd.d2, s_seuil_dtw, (unsigned)s_ex.juste, (unsigned)s_ex.n, (unsigned)s_ex.faux, (unsigned)s_ex.refus);
+    } else snprintf(o, cap, "synthese refusee (la voix parle ?)"); return r;
 }
