@@ -60,7 +60,7 @@ static const char *TAG = "board";
 
 #define DRAW_BUF_LINES 118      /* four bands to the screen (muse_lcd_bands.h) */
 #define LCD_TE GPIO_NUM_13      /* the panel's tearing effect, on both boards */
-#define LCD_CHUNK_BYTES (BSP_LCD_H_RES * 8 * 2)
+#define LCD_CHUNK_BYTES (BSP_LCD_H_RES * 4 * 2)
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_175
 #define PMU_KEY_EVERY 2         /* poll the PMU over I2C every 20 ms */
 #else
@@ -151,6 +151,7 @@ static void round_area(lv_event_t *e)
 static lv_display_t *display_start(lv_indev_t **touch)
 {
     esp_lv_adapter_config_t adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
+    adapter_cfg.stack_in_psram = true;   /* doc esp_lvgl_adapter : pile LVGL en PSRAM (~8 Ko DMA rendus) */
     adapter_cfg.task_core_id = MUSE_UI_CORE;
     adapter_cfg.task_priority = MUSE_UI_PRIORITY;
     if (esp_lv_adapter_init(&adapter_cfg) != ESP_OK) {

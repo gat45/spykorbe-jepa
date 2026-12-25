@@ -54,3 +54,10 @@ Corrigé :
 - Modèle le plus gros disponible : LMO1 d192/L4/E8/F384 = 718 657 paramètres denses + 4 718 592 paramètres experts (32 experts, 3 172 000 o), copié dans `firmware-bin/lettres.lmo` → à copier sur la SD sous `/sdcard/orbe/lettres.lmo` (le PC ne peut pas écrire la SD de la carte).
 - Variante reconstruite et flashée sur COM6 (`b4deb7ba…`) : `>lettres` répond `modele=non` sans le fichier SD (chemin SD compilé) ; dès que `lettres.lmo` est sur la carte, il se charge.
 - 1.75C reconstruit : `d8ed4cba…` (non flashé sur COM7).
+
+## 11. RAM DMA de la 1.8 : cause et correction (doc esp_lvgl_adapter)
+Instrumentation `heapdbg` : DMA libre 72 K après ble_start → 55,8 K (`esp_lv_adapter_init`) → 52,1 K (panneau) → 35,6 K (bandes) → 27,1 K (`esp_lv_adapter_start`) → ~4 K après les widgets → audio refusé (12 512 o).
+Correction tirée de la doc officielle `esp_lvgl_adapter` (`esp_lv_adapter_config_t.stack_in_psram` : « Allocate LVGL task stack in PSRAM when available ») + tampons de bandes divisés par 2 :
+- `adapter_cfg.stack_in_psram = true` (variante S3-18 et 1.75C) : pile LVGL 8 K en PSRAM ;
+- `LCD_CHUNK_BYTES = BSP_LCD_H_RES * 4 * 2` (au lieu de ×8×2) : 2×2 944 o au lieu de 2×5 888 o.
+Résultat sur COM6 (`2324697b…`) : DMA 41 167 o libres après `adapter_start`, `UI built: free internal 48811`, **`muse_audio: audio ready` + self-test micro/playback `capture 16135 Hz, playback 16162 Hz`**, `>dis=Bonjour…` → **`@voix je parle`, phrase 1 ok 2 284 ms de son, 0 coupure**, `sd=1`, `>lettres` depuis SD **modele=oui** (génération 4,5 lettres/s). 1.75C reconstruit : `1e8359dd…` (non flashé sur COM7).
