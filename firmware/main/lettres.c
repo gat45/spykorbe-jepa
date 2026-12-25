@@ -43,7 +43,7 @@ static struct {
     int ok, V, D, L, E, F, H, P; const char *sym[MAXV]; unsigned char lsym[MAXV];
     ten_t emb, pos, etat, porte, nf; couche_t c[MAXL];
     int16_t *K[MAXL], *Vc[MAXL]; float *Ks[MAXL], *Vs[MAXL]; int n;   /* cache d'attention en int16 + échelle par position */
-    const esp_partition_t *pt; FILE *sd; void *cache[MAXL][MAXE][2]; int cache_id[MAXL][MAXE]; unsigned cache_age[MAXL][MAXE]; int nslot; unsigned age, lus;   /* cache LRU de nslot experts par couche (jusqu'à MAXE) */
+    const esp_partition_t *pt; FILE *sd; unsigned flash_off; void *cache[MAXL][MAXE][2]; int cache_id[MAXL][MAXE]; unsigned cache_age[MAXL][MAXE]; int nslot; unsigned age, lus;   /* cache LRU de nslot experts par couche (jusqu'à MAXE) */
     int ctx, partage, arene;                     /* choisis à chaque phrase selon la mémoire libre */
     unsigned psram_kb, bloc_kb;
     unsigned lettres, ms; float jet_s;
@@ -55,7 +55,7 @@ static struct {
 static bool lmo_read(unsigned off, void *buf, size_t n)
 {
     if (M.sd) { if (fseek(M.sd, (long)off, SEEK_SET) != 0) return false; return fread(buf, 1, n, M.sd) == n; }
-    return M.pt && esp_partition_read(M.pt, LMO_OFF + off, buf, n) == ESP_OK;
+    return M.pt && esp_partition_read(M.pt, M.flash_off + off, buf, n) == ESP_OK;
 }
 static unsigned lit_ten(unsigned off, ten_t *t)
 {
@@ -77,7 +77,10 @@ static int ouvre(void)
     M.ok = -1;
     const esp_partition_t *pt = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, 0x50, "modeles");
     unsigned h[16];
-    bool par_flash = pt && pt->size >= LMO_OFF + 64u && esp_partition_read(pt, LMO_OFF, h, 64) == ESP_OK && !memcmp(h, "LMO1", 4);
+    /* 1.75C : LMO1 dans « modeles » à 0xB00000 ; S3-18 repartitionnée : « modeles » compacte à l'offset 0 */
+    bool par_flash = false; M.flash_off = LMO_OFF;
+    if (pt && pt->size >= LMO_OFF + 64u && esp_partition_read(pt, LMO_OFF, h, 64) == ESP_OK && !memcmp(h, "LMO1", 4)) par_flash = true;
+    else if (pt && pt->size >= 64u && esp_partition_read(pt, 0, h, 64) == ESP_OK && !memcmp(h, "LMO1", 4)) { par_flash = true; M.flash_off = 0; }
     if (par_flash) { M.pt = pt; M.sd = NULL; }
     else {   /* S3-18 (pas de partition modeles) : le MoE LMO1 est sur la carte SD */
         M.sd = fopen(LMO_SD, "rb"); M.pt = NULL;
@@ -87,7 +90,7 @@ static int ouvre(void)
         }
     }
     unsigned taille = h[10];
-    if (h[2] > MAXV || h[4] > MAXL || h[5] > MAXE || (par_flash ? LMO_OFF + taille > 0xF00000u : taille > 16u * 1024 * 1024)) { ESP_LOGE(TAG, "en-tête refusé"); return -1; }
+    if (h[2] > MAXV || h[4] > MAXL || h[5] > MAXE || (par_flash ? (M.flash_off ? LMO_OFF + taille > 0xF00000u : taille > 4u * 1024 * 1024) : taille > 16u * 1024 * 1024)) { ESP_LOGE(TAG, "en-tête refusé"); return -1; }
     M.V = h[2]; M.D = h[3]; M.L = h[4]; M.E = h[5]; M.F = h[6]; M.H = h[7]; M.P = h[8];
     static char alpha[1024]; if (h[12] > sizeof alpha || !lmo_read(64, alpha, h[12])) return -1;
     const char *a = alpha + 2;   /* symbole 0 = fin (« \0 ») */

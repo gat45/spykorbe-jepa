@@ -69,3 +69,11 @@ Résultat sur COM6 (`2324697b…`) : DMA 41 167 o libres après `adapter_start`,
 
 ## 13. Test int2/int3 des experts LMO1 (25/12)
 Test numpy sur lettres_val.u8 (20x256 lettres, rejoue LMO1) : int4 reference **0,805 bits/lettre** ; int3 **0,904 (+0,10)** ; int2 4 niveaux **3,400** ; int2 3 niveaux **2,699** -> int2 inutilisable (perte enorme), int3 acceptable mais total ~2,56 Mo > apps 2 Mo. Rejete. Cache generalise a N emplacements/layer (LRU) dans lettres.c avec garde contexte >= 192 ; XIP desactive test -> crash boot (abandonne, XIP remis). Etat COM6 : modele=oui SD, build 835bf365 (2 slots, ctx ~219).
+
+## 14. S3-18 repartitionnée : MoE LMO1 en flash (25/12)
+- Nouvelle table `partitions_muse.csv` (16 Mo) : `files` déplacée à **0x830000** (4 Mo, inchangée en contenu : journal 1er Mo, pack experts à `files+2Mo` = **0xA30000**) ; `apps` (2 Mo) et `mg_queue` (1,8 Mo) retirés (inutilisés) ; nouvelle partition **`modeles` 0x50 à 0xC30000, taille 0x3D0000 (3,8125 Mo)** jusqu'à 0x1000000.
+- `lettres.c` : `modeles` lu à l'offset 0 si l'en-tête LMO1 y est (S3-18), sinon à 0xB00000 (1.75C), sinon SD. `lmo_read` utilise `M.flash_off`.
+- Flash COM6 : `partition-table.bin` (0x10000), app (0x20000), `experts.bin` (0xA30000), `lettres.lmo` (0xC30000). Boot OK : `>pack` 4 fichiers `crc=ok` (depuis `files` déplacée), `>lettres` → **`3172000 o en flash`**, `modele=oui`, `sd=1`, `psram_free_kb=2223`.
+- **Vitesse** : `lettres.muet=Bonjour, je suis le Bleu et` → 79 lettres en 8,87 s = **8,9 lettres/s** (vs 4,8–5,6 depuis la SD), contexte **235**, 192 experts lus en flash.
+- Capacité restante dans `modeles` : 3 997 696 − 3 172 000 = **825 696 o** : un futur MoE plus gros jusqu'à ~3,8 Mo (ex. 10 experts/couche int4 D192 L4 ≈ 2,96 Mo d'experts + 0,74 Mo tronc) y tient sans SD, avec le même format.
+- Commande de flash complète (COM6) : `esptool --chip esp32s3 -p COM6 write-flash 0x10000 firmware-bin/partition-table-s3-18.bin 0x20000 firmware-bin/muse-gadget-s3-18.bin 0xA30000 outils/experts/experts.bin 0xC30000 firmware-bin/lettres.lmo`.
