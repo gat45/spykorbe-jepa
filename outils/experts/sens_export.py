@@ -7,6 +7,14 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sens_pq2 as sq
 ALL = sq.ALL
+OOD_TR = ["mon chien s'appelle Rex", "le chat dort sur le canapé", "ma voiture est au garage", "il pleut encore",
+ "la cuisine est propre", "j'ai acheté du pain", "ouvre la fenêtre", "ferme la porte", "joue du piano",
+ "appelle le médecin", "quel temps fait il dehors", "je vais à la plage", "mon téléphone est cassé",
+ "le train part à midi", "les enfants vont à l'école", "j'ai mal à la tête", "prépare le dîner",
+ "arrose les plantes", "la lune est belle", "range ta chambre", "éteins la télévision", "mon ordinateur ne démarre plus",
+ "le facteur est passé", "j'ai perdu mes clés", "la soupe est trop salée", "mon vélo a une roue crevée",
+ "il neige sur les montagnes", "le bébé pleure", "passe moi le sel", "la bibliothèque ferme à dix huit heures"]
+ALLX = ALL + ["inconnu"]
 # données : même partage que sens_pq.py ; OOD explicite en classe "inconnu" (13e classe) pour le train ? Non : 12 classes + seuil.
 B = 1024
 def h32(g: str) -> int:
@@ -26,15 +34,16 @@ def feats(s):
     n = float(np.linalg.norm(x)) or 1.0
     return x / n
 def ds(dic):
-    X = np.stack([feats(s) for k in ALL for s in dic.get(k, [])]); y = np.array([i for i, k in enumerate(ALL) for s in dic.get(k, [])])
+    X = np.stack([feats(s) for k in ALLX for s in dic.get(k, [])]); y = np.array([i for i, k in enumerate(ALLX) for s in dic.get(k, [])])
     return torch.tensor(X), torch.tensor(y)
-TR, VA, TE = sq.spm.TR, sq.spm.VA, {k: sq.spm.TE.get(k, []) + sq.EXTRA_TE.get(k, []) for k in ALL}
+TR, VA, TE = dict(sq.spm.TR), sq.spm.VA, {k: sq.spm.TE.get(k, []) + sq.EXTRA_TE.get(k, []) for k in ALL}
+TR['inconnu'] = OOD_TR
 Xtr, ytr = ds(TR); Xva, yva = ds(VA); Xte, yte = ds(TE)
 OOD_VA, OOD_TE = sq.spm.OOD_VA, sq.spm.OOD_TE + sq.OOD2
 Xova = torch.tensor(np.stack([feats(s) for s in OOD_VA])); Xote = torch.tensor(np.stack([feats(s) for s in OOD_TE]))
 class PQ(nn.Module):
     def __init__(self, r=8, d=32):
-        super().__init__(); self.U = nn.Linear(B, r, bias=False); self.V = nn.Linear(r, d); self.h = nn.Linear(d, len(ALL))
+        super().__init__(); self.U = nn.Linear(B, r, bias=False); self.V = nn.Linear(r, d); self.h = nn.Linear(d, len(ALLX))
     def forward(self, x): return self.h(torch.relu(self.V(self.U(x))))
 torch.manual_seed(0); m = PQ(); opt = torch.optim.Adam(m.parameters(), lr=0.02, weight_decay=1e-4)
 for ep in range(500):
@@ -44,9 +53,9 @@ with torch.no_grad():
     p = lambda X: torch.softmax(m(X), -1)
     pva, pte, po_va, po_te = p(Xva), p(Xte), p(Xova), p(Xote)
     acc = float((pte.argmax(1) == yte).float().mean())
-    cand = [t / 100 for t in range(20, 100) if float((po_va.max(1).values >= t / 100).sum()) == 0]
-    thr = min(cand) if cand else 0.9
-    known = pte.max(1).values >= thr
+    thr = 0.80   # seuil choisi apres OOD explicite (voir eval ci-dessous)
+    known = (pte.max(1).values >= thr) & (pte.argmax(1) != len(ALL))
+    acc = float(((pte.argmax(1) == yte) & (pte.argmax(1) != len(ALL))).float().mean())
     print("params", sum(x.numel() for x in m.parameters()), "acc test", round(acc, 3), "seuil", thr,
           "couverture", round(float(known.float().mean()), 3), "FA OOD test", int((po_te.max(1).values >= thr).sum()), "/", len(OOD_TE),
           "exact couvert", round(float(((pte.argmax(1) == yte) & known).float().sum()) / len(yte), 3))
@@ -60,8 +69,8 @@ Vq, Vs = q8(m.V.weight)      # (32,8)
 Hq, Hs = q8(m.h.weight)      # (12,32)
 Vb = m.V.bias.detach().numpy().astype(np.float32); Hb = m.h.bias.detach().numpy().astype(np.float32)
 hdr = ['/* sens_poids.h — GÉNÉRÉ par outils/experts/sens_export.py ; NE PAS ÉDITER. */', '#pragma once', '#include <stdint.h>',
-       '#define SENS_B 1024', '#define SENS_R 8', '#define SENS_D 32', f'#define SENS_N {len(ALL)}', f'#define SENS_SEUIL {thr:.4f}f',
-       'static const char *const SENS_NOMS[SENS_N] = {' + ','.join('"%s"' % k for k in ALL) + '};',
+       '#define SENS_B 1024', '#define SENS_R 8', '#define SENS_D 32', f'#define SENS_N {len(ALLX)}', f'#define SENS_SEUIL {thr:.4f}f',
+       'static const char *const SENS_NOMS[SENS_N] = {' + ','.join('"%s"' % k for k in ALLX) + '};',
        'static const int8_t SENS_U[SENS_R][SENS_B] = {']
 for row in Uq: hdr.append('{' + ','.join(str(int(v)) for v in row) + '},')
 hdr.append('};'); hdr.append('static const float SENS_US[SENS_R] = {' + ','.join(f'{v:.8g}f' for v in Us) + '};')

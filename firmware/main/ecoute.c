@@ -605,6 +605,11 @@ int bleu_interlocuteur(int *age_s) { int q = atomic_load(&s_qui); if (age_s) *ag
 /* La demande connue la plus proche du texte, par les mots en commun (Jaccard ≥ 0,5), ou -1. */
 static int demande_texte(const char *s)
 {
+    {   /* 25/12 : SENS (n-grammes hachés + projection, 8,9 Ko) d'abord ; en cas de doute (inconnu/sous seuil) -> mots (Jaccard) */
+        extern int sens_classe(const char *, float *) __attribute__((weak));
+        static const int vers_ec[12] = {0, 1, 3, 4, 5, 7, 9, 11, 12, 13, 14, 17};   /* ordre SENS_NOMS -> ec_nom */
+        if (sens_classe) { float p = 0; int c = sens_classe(s, &p); if (c >= 0 && c < 12) return vers_ec[c]; }
+    }
     static char f[96]; int best = -1; float bs = .5f;
     for (int i = 0; i < EC_NF; i++) {
         if (ec_formes[i].c >= EC_N) continue;

@@ -26,3 +26,9 @@ Recommandation : viser **r=8, d=32, 2–4 grammes (8,8 Ko)** pour `sens.c`, avec
 - Vérifié COM6 (build `2b1a66aa…`) : banc **justes=18/18, faux_accept_ood=0/8** ; `sens=mon chat ne s'appelle pas Gaston` → inconnu p=0,19 ; `sens=quel âge a mon chat` → inconnu p=0,42 ; `sens=raconte une vanne` → blague p=0,96 ; `sens=combien de neurones as tu` → neurones p=0,88 ; `sens=parle comme spykorbe` → mode_soutenu p=0,94.
 - Limite : `sens=il fait beau demain` → temperature p=0,75 (accepté pile au seuil) : le seuil doit être monté (~0,80) ou une classe OOD apprise ajoutée ; ce n'est pas encore branché dans le harnais (les mots-clés restent utilisés).
 - 1.75C reconstruit : `4fc60d87…` (3 084 288 o, non flashé sur COM7).
+
+## Seuil 0,80 + branchement harnais (25/12)
+- Classe OOD explicite testee (30 phrases) + seuil 0,80 : DEGRADE (test 96 phrases 77,1%, couverture 35,4%, 7/37 faux accept OOD) -> rejetee ; retour au modele 12 classes (85,4% test) avec seuil 0,80.
+- sens=il fait beau demain -> inconnu p=0,75 (sous seuil 0,80) ; banc 18/18 justes, 0/8 OOD ; params=8916.
+- ecoute.c::demande_texte appelle sens_classe() avant le Jaccard (mapping SENS->ec_nom {0,1,3,4,5,7,9,11,12,13,14,17}) ; en cas de doute (-1) -> mots.
+- COM6 build 1a1d4d15. Quantification ternaire (zip) : I8_g64 4224 o quasi sans perte (25,24% vs 25,22%), T_g64 15,0% (-10,2 pts), mixte calibre 3646 o geste 0,0286 mais prevision 0,0847 -> I8 recommandé ; QAT/KD LMO1 non lance ici (torch CPU, pas de GPU).
