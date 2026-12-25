@@ -61,3 +61,8 @@ Correction tirée de la doc officielle `esp_lvgl_adapter` (`esp_lv_adapter_confi
 - `adapter_cfg.stack_in_psram = true` (variante S3-18 et 1.75C) : pile LVGL 8 K en PSRAM ;
 - `LCD_CHUNK_BYTES = BSP_LCD_H_RES * 4 * 2` (au lieu de ×8×2) : 2×2 944 o au lieu de 2×5 888 o.
 Résultat sur COM6 (`2324697b…`) : DMA 41 167 o libres après `adapter_start`, `UI built: free internal 48811`, **`muse_audio: audio ready` + self-test micro/playback `capture 16135 Hz, playback 16162 Hz`**, `>dis=Bonjour…` → **`@voix je parle`, phrase 1 ok 2 284 ms de son, 0 coupure**, `sd=1`, `>lettres` depuis SD **modele=oui** (génération 4,5 lettres/s). 1.75C reconstruit : `1e8359dd…` (non flashé sur COM7).
+
+## 12. MoE LMO1 : cache experts à 2 entrées/layer + cycle d'entraînement (25/12)
+- `lettres.c` : second emplacement d'expert par couche (`buf2[MAXL][2]`, `charge2`, `cache2`) quand le budget PSRAM le permet (contexte 234 au lieu de 256) ; `expert()` cherche dans les 2 emplacements par couche et promeut le plus récent (LRU-2). Les experts restent lus depuis la SD sur S3-18 (ou modeles+0xB00000 sur 1.75C). La RAM interne libre (~40 Ko) est plus petite qu'un expert (~76 Ko int4) : le cache reste en PSRAM, le minimum utile.
+- Mesure COM6 : 59 lettres en **12,18 s / 4,8 l/s** (vs 13,07 s / 4,5 l/s), `contexte=234`.
+- Entraînement : `outils/carnet/lettres_moe.py` (d192/L4/E8/F384, 4,7 M paramètres experts) → `lettres_export.py` (LMO1) → `outils/carnet/lettres_upload.py --port COM6 --fichier …` qui écrit sur la SD via `sd.begin/data/end` (base64, aquittement du total, jamais de doublon). Fournir un corpus et une GPU pour relancer : `python lettres_moe.py --D 192 --L 4 --E 8 --F 384 --minutes 30 --sortie lettres_moe` puis export/upload.

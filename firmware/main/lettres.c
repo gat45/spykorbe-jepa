@@ -43,7 +43,7 @@ static struct {
     int ok, V, D, L, E, F, H, P; const char *sym[MAXV]; unsigned char lsym[MAXV];
     ten_t emb, pos, etat, porte, nf; couche_t c[MAXL];
     int16_t *K[MAXL], *Vc[MAXL]; float *Ks[MAXL], *Vs[MAXL]; int n;   /* cache d'attention en int16 + échelle par position */
-    const esp_partition_t *pt; FILE *sd; void *buf[MAXL][2]; int charge[MAXL];   /* expert chargé par couche (-1 : aucun) */
+    const esp_partition_t *pt; FILE *sd; void *buf[MAXL][2], *buf2[MAXL][2]; int charge[MAXL], charge2[MAXL], cache2;   /* 2 experts en cache par couche si la PSRAM le permet */
     unsigned lus;                                /* experts lus en flash pendant la dernière phrase */
     int ctx, partage, arene;                     /* choisis à chaque phrase selon la mémoire libre */
     unsigned psram_kb, bloc_kb;
@@ -112,12 +112,14 @@ static void libere(void)
     for (int l = 0; l < MAXL; l++) {
         rend(M.K[l]); rend(M.Vc[l]); M.K[l] = M.Vc[l] = NULL; rend(M.Ks[l]); rend(M.Vs[l]); M.Ks[l] = M.Vs[l] = NULL;
         if (!M.partage || l == 0) { rend(M.buf[l][0]); rend(M.buf[l][1]); }
+        if (M.cache2) { rend(M.buf2[l][0]); rend(M.buf2[l][1]); }
         M.buf[l][0] = M.buf[l][1] = NULL; M.charge[l] = -1;
+        M.buf2[l][0] = M.buf2[l][1] = NULL; M.charge2[l] = -1;
         if (l < M.L) { couche_t *c = &M.c[l]; decharge_ten(&c->n1, 1); decharge_ten(&c->qkv, 1); decharge_ten(&c->o, 1); decharge_ten(&c->n2, 1); decharge_ten(&c->r, 1); }
     }
 #define D_(t) decharge_ten(t, 1);
     TRONC(D_)
-    M.n = 0; M.partage = 0;
+    M.n = 0; M.partage = 0; M.cache2 = 0;
     if (A.base) { A.base = NULL; A.n = A.pris = 0; if (picotts_arene_rend) picotts_arene_rend(); }
 }
 static unsigned tronc_octets(void)
@@ -139,6 +141,9 @@ static bool alloue(void)   /* tronc en PSRAM (morceaux de 110 Ko au plus), cache
     long exp1 = M.c[0].w1[0].n + M.c[0].w2[0].n, pos = (long)M.L * 2 * (2 * M.D + 4 * M.H);
     M.partage = budget - M.L * exp1 < CTX_MIN * pos * 2;
     budget -= M.partage ? exp1 : M.L * exp1;
+    /* 25/12 : 2e emplacement d'expert par couche (cache associatif à 2 entrées par couche) si le budget reste >= contexte min */
+    M.cache2 = !M.partage && budget - M.L * exp1 >= CTX_MIN * pos * 2;
+    if (M.cache2) budget -= M.L * exp1;
     M.ctx = budget / pos > CTX_MAX ? CTX_MAX : (int)(budget / pos);
     if (M.ctx < CTX_MIN) { ESP_LOGW(TAG, "%s : pas assez pour composer", A.base ? "arène" : "PSRAM"); libere(); return false; }
     bool ok = true; TRONC(C_)
@@ -149,16 +154,29 @@ static bool alloue(void)   /* tronc en PSRAM (morceaux de 110 Ko au plus), cache
         M.Ks[l] = prend(4u * M.ctx * M.H); M.Vs[l] = prend(4u * M.ctx * M.H);
         if (!M.partage || l == 0) { M.buf[l][0] = prend(c->w1[0].n); M.buf[l][1] = prend(c->w2[0].n); }
         else { M.buf[l][0] = M.buf[0][0]; M.buf[l][1] = M.buf[0][1]; }
-        M.charge[l] = -1; ok = ok && M.K[l] && M.Vc[l] && M.Ks[l] && M.Vs[l] && M.buf[l][0] && M.buf[l][1];
+        if (M.cache2) { M.buf2[l][0] = prend(c->w1[0].n); M.buf2[l][1] = prend(c->w2[0].n); }
+        M.charge[l] = M.charge2[l] = -1;
+        ok = ok && M.K[l] && M.Vc[l] && M.Ks[l] && M.Vs[l] && M.buf[l][0] && M.buf[l][1] && (!M.cache2 || (M.buf2[l][0] && M.buf2[l][1]));
     }
     if (!ok) { libere(); return false; }
     M.arene = A.base != NULL; M.n = 0; M.lus = 0; return true;
 }
-static bool expert(int l, int e)   /* lu en flash seulement s'il n'est pas déjà dans son emplacement */
+static void echange(int l)   /* promeut le 2e emplacement en principal (le moins récent reste en buf2) */
+{
+    void *a = M.buf[l][0]; M.buf[l][0] = M.buf2[l][0]; M.buf2[l][0] = a;
+    a = M.buf[l][1]; M.buf[l][1] = M.buf2[l][1]; M.buf2[l][1] = a;
+    int c = M.charge[l]; M.charge[l] = M.charge2[l]; M.charge2[l] = c;
+}
+static bool expert(int l, int e)   /* SD/flash seulement si l'expert n'est dans aucun des 2 emplacements de la couche */
 {
     int slot = M.partage ? 0 : l, id = l * MAXE + e;
     if (M.charge[slot] == id) return true;
     couche_t *c = &M.c[l];
+    if (M.cache2 && M.charge2[l] == id) { echange(l); return true; }
+    if (M.cache2) {
+        if (!charge_ten(&c->w1[e], M.buf2[l][0]) || !charge_ten(&c->w2[e], M.buf2[l][1])) { M.charge2[l] = -1; return false; }
+        M.charge2[l] = id; M.lus++; echange(l); return true;
+    }
     if (!charge_ten(&c->w1[e], M.buf[slot][0]) || !charge_ten(&c->w2[e], M.buf[slot][1])) { M.charge[slot] = -1; return false; }
     M.charge[slot] = id; M.lus++; return true;
 }
