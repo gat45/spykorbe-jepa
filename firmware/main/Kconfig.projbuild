@@ -14,6 +14,24 @@
 
 menu "ESP32 Device SDK"
 
+    config MUSE_PASSKEY
+        bool "Experimental isolated USB FIDO2 mode (S3 1.8)"
+        depends on MUSE_BOARD_WAVESHARE_S3_18 && IDF_TARGET_ESP32S3
+        default n
+
+    config MUSE_PASSKEY_DEV_UNSAFE
+        bool "Allow TEST credentials without hardware-backed storage"
+        depends on MUSE_PASSKEY
+        default n
+        help
+            Laboratory only. No real account credentials. No fuse changes.
+
+    config PASSKEY_BUTTON_GPIO
+        int
+        depends on MUSE_PASSKEY
+        default 0
+
+
     config GADGET_PRODUCT_NAME
         string "Human-visible product name for log messages"
         default "Muse Gadget"

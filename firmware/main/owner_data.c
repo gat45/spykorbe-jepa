@@ -139,6 +139,8 @@ static esp_err_t find(unsigned bit, const esp_partition_t **p)
  * is erased raw: a crash dump, and whatever a table adds. */
 static bool not_raw(const esp_partition_t *p)
 {
+    /* Explicit owner-bound storage, even if a later build disables Passkey. */
+    if (!strcmp(p->label, "fido_nvs") || !strcmp(p->label, "fido_keys")) return false;
     switch (p->subtype) {
         case ESP_PARTITION_SUBTYPE_DATA_OTA:
         case ESP_PARTITION_SUBTYPE_DATA_PHY:
