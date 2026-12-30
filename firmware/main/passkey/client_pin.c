@@ -4,6 +4,7 @@
 
 #include "esp_timer.h"
 #include "nvs.h"
+#include "secure_store.h"
 #include "psa/crypto.h"
 
 #include "crypto_util.h"
@@ -310,7 +311,7 @@ void client_pin_token_consume(void)
 static esp_err_t load_pin_hash(uint8_t hash[PIN_HASH_LEN])
 {
     size_t len = PIN_HASH_LEN;
-    esp_err_t err = nvs_get_blob(s_nvs, KEY_PIN_HASH, hash, &len);
+    esp_err_t err = passkey_get_blob(s_nvs, KEY_PIN_HASH, hash, &len);
 
     if (err == ESP_OK && len != PIN_HASH_LEN) {
         err = ESP_ERR_INVALID_SIZE;
@@ -322,17 +323,19 @@ static esp_err_t load_pin_hash(uint8_t hash[PIN_HASH_LEN])
 static uint8_t get_retries(void)
 {
     uint8_t retries;
-    esp_err_t err = nvs_get_u8(s_nvs, KEY_PIN_RETRIES, &retries);
+    esp_err_t err = passkey_get_u8(s_nvs, KEY_PIN_RETRIES, &retries);
 
     if (err == ESP_ERR_NVS_NOT_FOUND) {
-        return PIN_RETRIES_MAX;
+        /* The PIN setter persists retries before the hash. A missing
+         * counter alongside a PIN is corruption, never a free retry reset. */
+        return client_pin_is_set() ? 0 : PIN_RETRIES_MAX;
     }
     return err == ESP_OK && retries <= PIN_RETRIES_MAX ? retries : 0;
 }
 
 static bool set_retries(uint8_t retries)
 {
-    return nvs_set_u8(s_nvs, KEY_PIN_RETRIES, retries) == ESP_OK && nvs_commit(s_nvs) == ESP_OK;
+    return passkey_set_u8(s_nvs, KEY_PIN_RETRIES, retries) == ESP_OK && nvs_commit(s_nvs) == ESP_OK;
 }
 
 static uint8_t check_pin(const pin_secret_t *secret, const uint8_t *pin_hash_enc, size_t len)
@@ -452,7 +455,7 @@ static uint8_t store_new_pin(const pin_secret_t *secret, const uint8_t *new_pin_
     /* Counter before hash, so a new PIN never sits next to a stale counter. */
     if (reset_token() && crypto_sha256(pin, (size_t)pin_len, hash) &&
             set_retries(PIN_RETRIES_MAX) &&
-            nvs_set_blob(s_nvs, KEY_PIN_HASH, hash, PIN_HASH_LEN) == ESP_OK &&
+            passkey_set_blob(s_nvs, KEY_PIN_HASH, hash, PIN_HASH_LEN) == ESP_OK &&
             nvs_commit(s_nvs) == ESP_OK) {
         s_mismatches = 0;
         status = CTAP2_OK;
@@ -666,7 +669,7 @@ static uint8_t get_token(const request_t *req, minicbor_writer_t *w)
 
 esp_err_t client_pin_init(void)
 {
-    esp_err_t err = nvs_open_from_partition("fido_nvs", NVS_NAMESPACE, NVS_READWRITE, &s_nvs);
+    esp_err_t err = nvs_open_from_partition("fido_nvs", passkey_namespace(), NVS_READWRITE, &s_nvs);
 
     if (err != ESP_OK) {
         return err;

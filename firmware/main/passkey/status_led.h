@@ -1,6 +1,8 @@
 #pragma once
 
 #include "esp_err.h"
+#include <stdbool.h>
+#include <stddef.h>
 
 typedef enum {
     STATUS_LED_IDLE,    /* off */
@@ -15,3 +17,6 @@ typedef enum {
 esp_err_t status_led_init(void);
 
 void status_led_set(status_led_state_t state);
+
+bool passkey_ui_prompt(const char *action, const char *rp, size_t len);
+bool passkey_ui_vbus(void);

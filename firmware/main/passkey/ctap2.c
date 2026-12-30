@@ -20,6 +20,7 @@
 #include "ctap2_common.h"
 #include "ctaphid.h"
 #include "status_led.h"
+#include "usb_fido.h"
 
 #define CMD_MAKE_CREDENTIAL 0x01
 #define CMD_GET_ASSERTION 0x02
@@ -206,9 +207,10 @@ static bool button_pressed(void)
 }
 
 /* A button held down beforehand does not count. */
-static uint8_t ctap2_wait_user_presence(void)
+static uint8_t ctap2_wait_user_presence(const char *action, const char *rp, size_t rp_len)
 {
-    bool released = false;
+    unsigned release_samples=0, press_samples=0;
+    if (!passkey_ui_prompt(action,rp,rp_len)) return ERR_OTHER;
 
     ESP_LOGI(TAG, "waiting for button press");
     s_touch_requested = true;
@@ -217,12 +219,16 @@ static uint8_t ctap2_wait_user_presence(void)
         if (ms % KEEPALIVE_INTERVAL_MS == 0 && ctaphid_keepalive(CTAPHID_STATUS_UPNEEDED)) {
             return ERR_KEEPALIVE_CANCEL;
         }
+        if (!usb_fido_mounted()) return ERR_KEEPALIVE_CANCEL;
         if (!button_pressed()) {
-            released = true;
-        } else if (released) {
-            status_led_set(STATUS_LED_WORKING);
-            return CTAP2_OK;
-        }
+            if (release_samples<3) release_samples++;
+            press_samples=0;
+        } else if (release_samples>=3) {
+            if (++press_samples>=3) {
+                status_led_set(STATUS_LED_WORKING);
+                return CTAP2_OK;
+            }
+        } else release_samples=0;
         vTaskDelay(pdMS_TO_TICKS(USER_PRESENCE_POLL_MS));
     }
     return ERR_USER_ACTION_TIMEOUT;
@@ -234,7 +240,7 @@ static uint8_t handle_selection_probe(const pin_param_t *pin)
     if (!pin->present || pin->auth_len != 0) {
         return CTAP2_OK;
     }
-    uint8_t status = ctap2_wait_user_presence();
+    uint8_t status = ctap2_wait_user_presence("Selection de la cle",NULL,0);
     if (status != CTAP2_OK) {
         return status;
     }
@@ -715,7 +721,7 @@ static uint8_t make_credential(minicbor_reader_t *r, minicbor_writer_t *w)
             return status;
         }
         if (match) {
-            status = ctap2_wait_user_presence();
+            status = ctap2_wait_user_presence("Enregistrer une passkey",rp_id,rp_id_len);
             return status != CTAP2_OK ? status : ERR_CREDENTIAL_EXCLUDED;
         }
     }
@@ -724,7 +730,7 @@ static uint8_t make_credential(minicbor_reader_t *r, minicbor_writer_t *w)
         return ERR_KEY_STORE_FULL;
     }
 
-    status = ctap2_wait_user_presence();
+    status = ctap2_wait_user_presence("Enregistrer une passkey",rp_id,rp_id_len);
     if (status != CTAP2_OK) {
         return status;
     }
@@ -919,7 +925,7 @@ static uint8_t get_assertion(minicbor_reader_t *r, minicbor_writer_t *w)
     if (pin.present) {
         opt.uv = false; /* pinUvAuthParam takes precedence over the uv option */
     }
-    if (opt.uv) {
+    if (opt.uv || !opt.up) {
         return ERR_INVALID_OPTION;
     }
     if (opt.rk || (ctx->hmac.present && !opt.up)) {
@@ -968,7 +974,7 @@ static uint8_t get_assertion(minicbor_reader_t *r, minicbor_writer_t *w)
 
     ctx->flags = verified ? FLAG_USER_VERIFIED : 0;
     if (opt.up) {
-        status = ctap2_wait_user_presence();
+        status = ctap2_wait_user_presence("Connexion",rp_id,rp_id_len);
         if (status != CTAP2_OK) {
             return status;
         }
@@ -1082,7 +1088,7 @@ static uint8_t reset(void)
     if (esp_timer_get_time() > RESET_WINDOW_US) {
         return ERR_NOT_ALLOWED;
     }
-    uint8_t status = ctap2_wait_user_presence();
+    uint8_t status = ctap2_wait_user_presence("EFFACER TOUTES LES PASSKEYS",NULL,0);
     if (status != CTAP2_OK) {
         return status;
     }
@@ -1160,7 +1166,7 @@ size_t ctap2_handle(const uint8_t *req, size_t req_len, uint8_t *resp, size_t re
         }
         break;
     case CMD_SELECTION:
-        status = ctap2_wait_user_presence();
+        status = ctap2_wait_user_presence("Selection de la cle",NULL,0);
         break;
     default:
         status = ERR_INVALID_COMMAND;

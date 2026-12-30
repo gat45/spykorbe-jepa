@@ -1,4 +1,5 @@
 #include "usb_fido.h"
+#include "sdkconfig.h"
 
 #include "class/hid/hid_device.h"
 #include "freertos/FreeRTOS.h"
@@ -18,7 +19,11 @@ static const uint8_t s_report_descriptor[] = {
 static const char *s_string_descriptor[] = {
     (char[]){0x09, 0x04}, /* 0: language, English (0x0409) */
     "Bit & Pin",          /* 1: manufacturer */
-    "SpykOrbe DEV Passkey",        /* 2: product */
+#if CONFIG_MUSE_PASSKEY_DEV_UNSAFE
+    "SpykOrbe DEV Passkey",
+#else
+    "SpykOrbe Passkey",
+#endif
     "0",                  /* 3: serial, deliberately not unique */
     "FIDO",               /* 4: HID interface */
 };

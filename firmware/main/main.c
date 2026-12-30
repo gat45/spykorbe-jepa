@@ -105,7 +105,7 @@ __attribute__((constructor)) static void reserve_dma_pool(void) {
 
 void app_main(void) {
 #if CONFIG_MUSE_PASSKEY
-    if (muse_passkey_consume()) muse_passkey_run();
+    bool passkey_boot = muse_passkey_consume();
 #endif
 #if CONFIG_HOMEHUB_LED_BACKEND_STICKY_SSD1677 || CONFIG_MUSE_BOARD_RETERMINAL_STICKY
     sticky_power_hold();
@@ -149,6 +149,9 @@ void app_main(void) {
                               "(device.health), setup BLE, the console and the button stay up");
 #endif
     }
+#if CONFIG_MUSE_PASSKEY
+    if (passkey_boot && muse_bootguard_mode() != MUSE_BOOT_SAFE) muse_passkey_run();
+#endif
 #if CONFIG_MUSE_ENABLED
     /* USB turned a low-cell gadget on: charge dark (no display, radio
      * or advert) until the cell is healthy, before Link or BLE start. The

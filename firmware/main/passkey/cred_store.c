@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "nvs.h"
+#include "secure_store.h"
 #include "esp_heap_caps.h"
 #include <stdlib.h>
 
@@ -71,7 +72,7 @@ static esp_err_t create_master(void)
     esp_err_t err = ESP_FAIL;
 
     if (crypto_random(master, sizeof(master))) {
-        err = nvs_set_blob(s_nvs, KEY_MASTER, master, sizeof(master));
+        err = passkey_set_blob(s_nvs, KEY_MASTER, master, sizeof(master));
         if (err == ESP_OK) {
             err = nvs_commit(s_nvs);
         }
@@ -139,12 +140,12 @@ esp_err_t cred_store_init(void)
     if (psa_crypto_init() != PSA_SUCCESS) {
         return ESP_FAIL;
     }
-    esp_err_t err = nvs_open_from_partition("fido_nvs", NVS_NAMESPACE, NVS_READWRITE, &s_nvs);
+    esp_err_t err = nvs_open_from_partition("fido_nvs", passkey_namespace(), NVS_READWRITE, &s_nvs);
     if (err != ESP_OK) {
         return err;
     }
 
-    err = nvs_get_blob(s_nvs, KEY_MASTER, master, &len);
+    err = passkey_get_blob(s_nvs, KEY_MASTER, master, &len);
     if (err == ESP_ERR_NVS_NOT_FOUND) {
         err = create_master();
     } else if (err == ESP_OK) {
@@ -255,7 +256,7 @@ static slot_state_t read_slot(uint8_t slot, cred_record_t *rec)
 
     slot_key(key, slot);
     memset(rec, 0, sizeof(*rec));
-    esp_err_t err = nvs_get_blob(s_nvs, key, rec, &len);
+    esp_err_t err = passkey_get_blob(s_nvs, key, rec, &len);
     if (err == ESP_ERR_NVS_NOT_FOUND || err == ESP_ERR_NVS_INVALID_LENGTH) {
         return SLOT_EMPTY;
     }
@@ -351,7 +352,7 @@ esp_err_t cred_resident_write(uint8_t slot, const cred_record_t *rec)
         return ESP_ERR_INVALID_ARG;
     }
     slot_key(key, slot);
-    esp_err_t err = nvs_set_blob(s_nvs, key, rec, sizeof(*rec));
+    esp_err_t err = passkey_set_blob(s_nvs, key, rec, sizeof(*rec));
     if (err == ESP_OK) {
         err = nvs_commit(s_nvs);
     }
@@ -484,13 +485,14 @@ size_t cred_resident_count(void)
 esp_err_t cred_next_sign_count(uint32_t *count)
 {
     uint32_t value = 0;
-    esp_err_t err = nvs_get_u32(s_nvs, KEY_SIGN_COUNT, &value);
+    esp_err_t err = passkey_get_u32(s_nvs, KEY_SIGN_COUNT, &value);
 
     if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) {
         return err;
     }
+    if (value == UINT32_MAX) return ESP_ERR_INVALID_STATE;
     value++;
-    err = nvs_set_u32(s_nvs, KEY_SIGN_COUNT, value);
+    err = passkey_set_u32(s_nvs, KEY_SIGN_COUNT, value);
     if (err == ESP_OK) {
         err = nvs_commit(s_nvs);
     }
