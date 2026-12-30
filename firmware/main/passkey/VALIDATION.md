@@ -47,3 +47,21 @@ bypass. Hardware COM6 unavailable. Full firmware build and flash not executed.
   local learning, Wi-Fi/BLE and OTA). Not simulated as physical hardware.
 
 No fuse changes, no device flash and no main merge.
+
+## Supplemental host test using actual model sources
+Unlike the boundary test above, test_checkpoint_real_rls.c compiles the repository's
+unchanged cortex.h, pop.h, model.h, rls.h and bleu_jepa.h with ORB_RLS38=1.
+The only platform shims are timing, logging, CRC, storage fixture and external
+conversation notification. For each of 200 and 2000 neurons:
+- train 200 deterministic steps (actual LIF population, RLS38 and JEPA);
+- write real checkpoint; advance 100 further steps and record the full OrbNet,
+  cells and current CRC; restore; re-run the same 100 steps;
+- compare full OrbNet including covariance bit for bit and verify cells/current CRC;
+- compare the entire real BleuJepa object bit-for-bit immediately at restore
+  except hist=0, intentionally avoiding cross-offline-interval temporal training.
+```
+real RLS38/LIF: 200 neurons, 100 continuation steps, net/covariance/cells/current EXACT; JEPA weights/stats exact at restore
+real RLS38/LIF: 2000 neurons, 100 continuation steps, net/covariance/cells/current EXACT; JEPA weights/stats exact at restore
+```
+Host result demonstrates the actual model's checkpoint continuity, not physical
+ESP32 precision, JEPA predictive score or RAM equivalence.
