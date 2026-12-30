@@ -728,7 +728,12 @@ bool orb_console(const char *line) {
 #define ORB_SD_TMP   BSP_SD_MOUNT_POINT "/orbe/state.tmp"
 typedef struct { uint32_t magic, size; OrbMemory brain; OrbWorld world; uint32_t sum; } OrbSdState;
 static EXT_RAM_BSS_ATTR OrbSdState sd_out, sd_in;
+#if CONFIG_MUSE_PASSKEY
+static atomic_int sd_out_ready, sd_in_ready;
+static atomic_bool pk_sd_ready;
+#else
 static volatile int sd_out_ready, sd_in_ready;
+#endif
 static int64_t sd_next_us;
 static uint32_t sd_sum(const OrbSdState *s) {
     const uint8_t *p = (const uint8_t *)s; uint32_t h = 2166136261u;
@@ -764,6 +769,9 @@ static void sd_state_restore(void) {   /* SD task, once after the mount */
     }
     if (sd_read_state(ORB_SD_STATE) || sd_read_state(ORB_SD_PREV)) { sd_in_ready = 1; ESP_LOGI(SD_TAG, "Orbe state found on the card"); }
     else ESP_LOGI(SD_TAG, "no Orbe state on the card yet (NVS copy kept)");
+#if CONFIG_MUSE_PASSKEY
+    atomic_store(&pk_sd_ready,true);
+#endif
 }
 static void sd_state_save(void) {      /* SD task, after each log flush */
     if (!sd_out_ready) return;

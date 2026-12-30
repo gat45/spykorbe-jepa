@@ -248,6 +248,21 @@ endif()
 # SpykOrbe 23/12 : modèle de langage français (P4) + Engram, console llm.*
 list(APPEND GADGET_SRCS "llm/bleu_llm.c" "llm/transformer_step.c" "llm/orbe_engram.c" "llm/orbe_bpe.c" "llm/orbe_text.c" "bleu_pack.c" "voix.c" "ecoute.c" "bleu_outils.c" "lettres.c" "sens.c")
 list(APPEND GADGET_REQUIRES picotts esp_partition spi_flash)
+if(CONFIG_MUSE_PASSKEY)
+    if(IDF_VERSION_MAJOR LESS 5 OR (IDF_VERSION_MAJOR EQUAL 5 AND IDF_VERSION_MINOR LESS 5))
+        message(FATAL_ERROR "Passkey requires ESP-IDF 5.5 or later")
+    endif()
+    if(NOT CONFIG_MUSE_PASSKEY_DEV_UNSAFE AND
+       (NOT CONFIG_SECURE_BOOT OR NOT CONFIG_SECURE_FLASH_ENC_ENABLED OR
+        CONFIG_SECURE_BOOT_SIGNING_KEY MATCHES "dev_signing_key"))
+        message(FATAL_ERROR "Protected Passkey requires secure boot, flash encryption, and private signing key; do not provision automatically")
+    endif()
+    list(APPEND GADGET_SRCS "passkey/passkey_mode.c" "passkey/ctaphid.c"
+        "passkey/ctap2.c" "passkey/cred_store.c" "passkey/cred_mgmt.c"
+        "passkey/client_pin.c" "passkey/crypto_util.c" "passkey/minicbor.c"
+        "passkey/status_led.c" "passkey/usb_fido.c" "passkey/secure_store.c")
+    list(APPEND GADGET_REQUIRES nvs_flash mbedtls esp_timer esp_driver_gpio esp_hw_support bootloader_support efuse)
+endif()
 idf_component_register(
     SRCS ${GADGET_SRCS}
     INCLUDE_DIRS "." "llm"

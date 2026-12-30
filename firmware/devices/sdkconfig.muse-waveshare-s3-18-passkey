@@ -1,0 +1,5 @@
+# Append AFTER the existing S3 1.8 profile; experimental, test credentials only.
+CONFIG_MUSE_PASSKEY=y
+CONFIG_MUSE_PASSKEY_DEV_UNSAFE=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_muse_s318_passkey.csv"
+CONFIG_TINYUSB_HID_COUNT=1

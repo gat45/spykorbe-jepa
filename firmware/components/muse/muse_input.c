@@ -3736,6 +3736,12 @@ static void serial_task(void *arg)
             char *line = heap_caps_malloc(SERIAL_LINE, MUSE_BIG_CAPS);
             char none[1];   /* no room: the line is read and dropped */
             bool whole = read_line(line ? line : none, line ? SERIAL_LINE : sizeof(none));
+#if CONFIG_MUSE_PASSKEY
+            if (line && whole && !strcmp(line, "passkey.mode")) {
+                extern bool muse_passkey_request(void);
+                (void)muse_passkey_request();
+            } else
+#endif
             if (line && whole && muse_local_press_console(line)) {
                 /* update.arm: the wired console's own word, an update with no press (never the Nordic UART's) */
             } else if (line && !console_command(line, whole)) {

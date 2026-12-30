@@ -252,6 +252,9 @@ static void faces_step(OrbView *v) {
                  s,moving,B>0?1-G/B:0,B>0?1-R/B:0,(int)Bk,moving,P>0?1-G/P:0,P>0?1-L/P:0,P>0?1-M/P:0,g/11,v->dt_us/1000);
     }
 }
+#if CONFIG_MUSE_PASSKEY && CONFIG_MUSE_BOARD_WAVESHARE_S3_18
+#include "passkey_checkpoint.inc"
+#endif
 static void orb_worker(void *arg) {
     (void)arg;
     OrbInput in;
@@ -265,6 +268,9 @@ static void orb_worker(void *arg) {
     unsigned learned=0;
 #endif
     for(;;) {
+#if CONFIG_MUSE_PASSKEY && CONFIG_MUSE_BOARD_WAVESHARE_S3_18
+        if(pk_poll()) continue;
+#endif
         // Consume each pose at most once. Block indefinitely while UI sleeps.
 #ifdef CONFIG_MUSE_BOARD_WAVESHARE_S3_18
         /* s3_175.py 23/12: the worker owns its 100 ms slot; the UI now publishes the latest
